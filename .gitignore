@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vite/
+pnpm-lock.yaml.bak
+
+# 环境与密钥
+.env
+.env.local
+
+# 数据与产物（本地运行生成，不入库）
+data/artifacts/
+data/cache/
+data/refs/*.bib
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store

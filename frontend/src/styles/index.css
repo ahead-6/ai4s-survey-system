@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 三栏工作台骨架样式（P1 实现具体组件时再扩展）。
+   布局约定：左侧 260px 固定 / 中间自适应 / 右侧 360px 可折叠。 */
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}
+
+@layer components {
+  .workspace-grid {
+    @apply grid h-full grid-cols-[260px_minmax(0,1fr)_360px];
+  }
+}
