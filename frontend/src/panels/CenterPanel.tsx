@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Badge } from "../components/Badge";
 import { Icon, StatusIcon } from "../components/Icon";
-import { AGENT_LABELS, MESSAGES, MODELS, PLAN_STEPS, PROJECT, type ModelId } from "../data/mock";
-import type { ChatMessage, PlanStep, StepStatus } from "../types";
+import { AGENT_LABELS, MESSAGES, MODELS, PROJECT, type ModelId } from "../data/mock";
+import type { Agent, ChatMessage, PlanResponse, PlanStep, StepStatus } from "../types";
 
 const AGENT_TONE: Record<string, string> = {
   planning_master: "bg-indigo-500",
@@ -31,13 +31,8 @@ const STATUS_TONE: Record<StepStatus, string> = {
 
 const QUICK_PROMPTS = ["补检隐式压缩文献", "把提纲第 3 节拆细", "先出一版 500 字摘要"];
 
-function formatDuration(ms?: number): string {
-  if (!ms) return "";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = Math.round((ms % 60_000) / 1000);
-  return `${minutes}m${seconds.toString().padStart(2, "0")}s`;
+function nowHm(): string {
+  return new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 }
 
 function MessageBubble({ message }: { message: ChatMessage }) {
@@ -88,8 +83,17 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   );
 }
 
-function PlanCard({ step, index }: { step: PlanStep; index: number }) {
+/** 后端 `description` 形如「文献检索：围绕…」，拆成标题 + 正文两段显示。 */
+function splitDescription(description: string): { title: string; detail: string } {
+  const index = description.indexOf("：");
+  if (index <= 0) return { title: description, detail: "" };
+  return { title: description.slice(0, index), detail: description.slice(index + 1) };
+}
+
+function PlanCard({ step, index, agent }: { step: PlanStep; index: number; agent?: Agent }) {
   const isActive = step.status === "running";
+  const { title, detail } = splitDescription(step.description);
+  const placeholder = agent?.status === "placeholder";
 
   return (
     <div
@@ -104,27 +108,33 @@ function PlanCard({ step, index }: { step: PlanStep; index: number }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <StatusIcon status={step.status} className="h-3.5 w-3.5 shrink-0" />
-          <span className="text-[12.5px] font-semibold text-slate-800">{step.title}</span>
-          <span className="mono truncate text-[10px] text-slate-400">{step.agentName}</span>
+          <span className="text-[12.5px] font-semibold text-slate-800">{title}</span>
+          <span className="mono truncate text-[10px] text-slate-400">{step.agent_name}</span>
+          {placeholder && (
+            <Badge tone="amber" dot className="shrink-0">
+              占位
+            </Badge>
+          )}
           <span className={`mono ml-auto shrink-0 text-[10px] font-medium ${STATUS_TONE[step.status]}`}>
             {STATUS_TEXT[step.status]}
-            {step.durationMs ? ` · ${formatDuration(step.durationMs)}` : ""}
           </span>
         </div>
 
-        <p className="mt-1 text-[11.5px] leading-relaxed text-slate-600">{step.description}</p>
+        {detail && <p className="mt-1 text-[11.5px] leading-relaxed text-slate-600">{detail}</p>}
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="chip bg-slate-50 text-slate-600 ring-slate-200">
-            <Icon name="layers" className="h-2.5 w-2.5" />
-            {step.artifactKind}
-          </span>
-          {step.dependsOn.length > 0 ? (
-            <span className="mono text-[10px] text-slate-400">依赖 {step.dependsOn.join(", ")}</span>
+          {step.depends_on.length > 0 ? (
+            <span className="chip bg-slate-50 text-slate-600 ring-slate-200">
+              <Icon name="workflow" className="h-2.5 w-2.5" />
+              依赖 {step.depends_on.join(", ")}
+            </span>
           ) : (
-            <span className="mono text-[10px] text-slate-400">无依赖</span>
+            <span className="chip bg-slate-50 text-slate-500 ring-slate-200">
+              <Icon name="workflow" className="h-2.5 w-2.5" />
+              无依赖（入口）
+            </span>
           )}
-          <span className="mono ml-auto text-[10px] text-slate-400">{step.stepId}</span>
+          <span className="mono ml-auto text-[10px] text-slate-400">{step.step_id}</span>
         </div>
       </div>
     </div>
@@ -133,30 +143,42 @@ function PlanCard({ step, index }: { step: PlanStep; index: number }) {
 
 interface CenterPanelProps {
   model: ModelId;
+  steps: PlanStep[];
+  agents: Agent[];
+  plan: PlanResponse | null;
+  runId: string;
+  doneCount: number;
+  running: boolean;
+  live: boolean;
 }
 
-/** 中栏：上方对话区（消息流 + 输入框），下方 Plan-First 执行计划卡片列表。 */
-export function CenterPanel({ model }: CenterPanelProps) {
+/** 中栏：上方对话区（消息流 + 输入框），下方 Plan-First 执行计划卡片（状态由 WS 事件驱动）。 */
+export function CenterPanel({ model, steps, agents, plan, runId, doneCount, running, live }: CenterPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(MESSAGES);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
-  const progress = useMemo(() => {
-    const done = PLAN_STEPS.filter((step) => step.status === "done").length;
-    return { done, total: PLAN_STEPS.length, percent: Math.round((done / PLAN_STEPS.length) * 100) };
-  }, []);
-
+  const agentByName = useMemo(() => new Map(agents.map((agent) => [agent.name, agent])), [agents]);
+  const total = steps.length;
+  const percent = total > 0 ? Math.round((doneCount / total) * 100) : 0;
   const modelLabel = MODELS.find((item) => item.id === model)?.label ?? model;
+  const allDone = total > 0 && doneCount === total;
+
+  const scrollToBottom = () => {
+    // 等一帧，保证新气泡已进入 DOM 再滚动
+    window.requestAnimationFrame(() => {
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    });
+  };
 
   const send = (text: string) => {
     const content = text.trim();
     if (!content) return;
-    const at = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-    const userMessage: ChatMessage = { id: `m-${Date.now()}`, role: "user", content, at };
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((prev) => [...prev, { id: `m-${Date.now()}`, role: "user", content, at: nowHm() }]);
     setDraft("");
+    scrollToBottom();
 
-    // 本地 mock 回执：不请求后端，仅演示消息流形态。
+    // 无对话后端（P5 才接 LLM），这里只演示消息流形态，回执说明真实数据在哪一侧
     window.setTimeout(() => {
       setMessages((prev) => [
         ...prev,
@@ -165,11 +187,12 @@ export function CenterPanel({ model }: CenterPanelProps) {
           role: "agent",
           agentName: "planning_master",
           content:
-            "已收到（mock 回执）。这一步只验证 UI 与消息流；P4 接入 WebSocket 后，这里会显示真实的 agent.started / artifact.created 事件。",
-          at: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+            "已收到。对话尚无后端（P5 接 LLM），但右侧 Timeline 正在接收 /ws/timeline 的实时事件，" +
+            "点顶栏「计划审批」可触发一次真实的调度事件流。",
+          at: nowHm(),
         },
       ]);
-      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+      scrollToBottom();
     }, 600);
   };
 
@@ -183,12 +206,23 @@ export function CenterPanel({ model }: CenterPanelProps) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-[12.5px] font-semibold text-slate-800">{PROJECT.name}</span>
-              <Badge tone="amber" dot>
-                运行中
-              </Badge>
+              {running ? (
+                <Badge tone="amber" dot>
+                  运行中
+                </Badge>
+              ) : allDone ? (
+                <Badge tone="emerald" dot>
+                  已完成
+                </Badge>
+              ) : (
+                <Badge tone="slate" dot>
+                  待审批
+                </Badge>
+              )}
             </div>
             <div className="mono truncate text-[10px] text-slate-400">
-              {PROJECT.runId} · plan-first v1 · 9 篇种子
+              {plan ? plan.plan_id : "plan 未加载"} · {runId || "未启动运行"} ·{" "}
+              {live ? `${agents.length} agents` : "mock 兜底"}
             </div>
           </div>
         </div>
@@ -196,10 +230,10 @@ export function CenterPanel({ model }: CenterPanelProps) {
         <div className="flex items-center gap-2">
           <div className="hidden items-center gap-1.5 sm:flex">
             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${progress.percent}%` }} />
+              <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${percent}%` }} />
             </div>
             <span className="mono text-[10px] text-slate-500">
-              {progress.done}/{progress.total}
+              {doneCount}/{total}
             </span>
           </div>
         </div>
@@ -250,12 +284,7 @@ export function CenterPanel({ model }: CenterPanelProps) {
               </span>
               <span className="hidden sm:inline">Enter 发送 / Shift+Enter 换行</span>
             </div>
-            <button
-              type="button"
-              onClick={() => send(draft)}
-              disabled={!draft.trim()}
-              className="btn btn-primary !px-3 !py-1"
-            >
+            <button type="button" onClick={() => send(draft)} disabled={!draft.trim()} className="btn btn-primary !px-3 !py-1">
               <Icon name="send" className="h-3.5 w-3.5" />
               发送
             </button>
@@ -269,13 +298,15 @@ export function CenterPanel({ model }: CenterPanelProps) {
           <div className="flex items-center gap-1.5">
             <Icon name="layers" className="h-3.5 w-3.5 text-slate-500" />
             <span className="section-label text-slate-500">Plan-First 执行计划</span>
-            <span className="mono text-[10px] text-slate-400">{progress.total} 步 · 1 步待审批</span>
+            <span className="mono text-[10px] text-slate-400">
+              {total} 步 · {allDone ? "全部完成" : running ? "运行中" : "待审批"}
+            </span>
           </div>
           <span className="mono text-[10px] text-slate-400">按拓扑序派发</span>
         </div>
         <div className="max-h-[34vh] space-y-2 overflow-y-auto px-3 pb-3">
-          {PLAN_STEPS.map((step, index) => (
-            <PlanCard key={step.stepId} step={step} index={index} />
+          {steps.map((step, index) => (
+            <PlanCard key={step.step_id} step={step} index={index} agent={agentByName.get(step.agent_name)} />
           ))}
         </div>
       </section>

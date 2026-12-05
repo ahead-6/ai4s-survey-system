@@ -40,6 +40,15 @@ export const SOURCE_TONE: Record<SourceType, Tone> = {
   专著: "rose",
 };
 
+/** 线上数据是自由字符串（DB 里可能新增枚举值），查不到时统一回落 slate，避免出现 `undefined` 类名。 */
+export function categoryTone(category: string): Tone {
+  return CATEGORY_TONE[category as Category] ?? "slate";
+}
+
+export function sourceTone(sourceType: string): Tone {
+  return SOURCE_TONE[sourceType as SourceType] ?? "slate";
+}
+
 interface BadgeProps {
   tone?: Tone;
   /** 深色左栏用 true：半透明底 + 彩色圆点，避免亮色块刺眼 */

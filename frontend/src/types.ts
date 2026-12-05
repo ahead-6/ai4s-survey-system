@@ -1,11 +1,14 @@
 /**
- * 前端类型定义（step 3 只服务静态 mock）。
+ * 前后端共享类型（step 4）。
  *
- * 与后端契约的对齐关系：
- * - `Agent` 对应 `GET /agents` 的四字段（name/type/status/description）
- * - `Paper` 对应 `POST /search` 的 `papers[]`
- * - `PlanStep` 对应 `POST /plan` 的 `steps[]`（step 3 多了 durationMs 等展示字段）
- * - `Artifact` / `TimelineEvent` 对应 P4 的产物与账本接口（尚未实现）
+ * 命名规则：**线上结构一律用后端的 snake_case**（`source_type` / `step_id` / `event_type`），
+ * 只有纯 UI 字段用 camelCase。这样前端不需要做一层字段转换，少一类"改名改漏"的 bug。
+ *
+ * 对应关系：
+ * - `Agent`          ← GET /agents
+ * - `PlanResponse`   ← POST /plan
+ * - `Paper`          ← POST /search 的 papers[]
+ * - `TimelineEvent`  ← GET /timeline 与 WS /ws/timeline
  */
 
 export type AgentType = "master" | "sub";
@@ -23,29 +26,82 @@ export type Category = "显式压缩" | "隐式压缩" | "智能体场景特化"
 
 export interface Paper {
   id: string;
-  refNo: number;
+  ref_no: number;
   title: string;
   authors: string[];
-  year: number;
-  /** 空串表示暂无 DOI（ACL/EMNLP 两篇待补，P3 反查），UI 显示「DOI 待补」 */
+  year: number | null;
+  /** 空串表示暂无 DOI（ACL/EMNLP 两篇待补），UI 显示「DOI 待补」 */
   doi: string;
-  sourceType: SourceType;
-  venue: string;
+  source_type: SourceType;
+  venue?: string | null;
   category: Category;
-  abstract: string;
+  abstract?: string;
+  citekey?: string | null;
+}
+
+export interface SearchMeta {
+  count: number;
+  total_matched: number;
+  limit: number;
+  modes: string[];
+  note: string;
 }
 
 export type StepStatus = "pending" | "running" | "done" | "failed" | "blocked";
 
 export interface PlanStep {
-  stepId: string;
-  agentName: string;
-  title: string;
-  description: string;
+  step_id: string;
+  agent_name: string;
   status: StepStatus;
-  dependsOn: string[];
-  durationMs?: number;
-  artifactKind?: string;
+  description: string;
+  depends_on: string[];
+  /** UI 附加：该步的智能体是占位实现（来自 /agents） */
+  degraded?: boolean;
+}
+
+export interface PlanResponse {
+  plan_id: string;
+  topic: string;
+  created_at: string;
+  steps: PlanStep[];
+}
+
+export type EventLevel = "info" | "success" | "warn" | "error";
+
+export interface TimelineEvent {
+  seq: number;
+  at: string;
+  ts: string;
+  run_id: string;
+  actor: string;
+  event_type: string;
+  level: EventLevel;
+  summary: string;
+  payload: Record<string, unknown>;
+}
+
+export interface TimelineResponse {
+  events: TimelineEvent[];
+  count: number;
+  subscribers: number;
+  note: string;
+}
+
+export interface RunStartResponse {
+  run_id: string;
+  topic: string;
+  steps: number;
+  interval_ms: number;
+  note: string;
+}
+
+export interface ArtifactView {
+  id: string;
+  kind: string;
+  version: number;
+  agentName: string;
+  at: string;
+  title: string;
 }
 
 export type MessageRole = "user" | "agent" | "system";
@@ -56,30 +112,6 @@ export interface ChatMessage {
   agentName?: string;
   content: string;
   at: string;
-}
-
-export type ArtifactStatus = "draft" | "review" | "final";
-
-export interface Artifact {
-  id: string;
-  kind: string;
-  title: string;
-  version: number;
-  agentName: string;
-  updatedAt: string;
-  size: string;
-  status: ArtifactStatus;
-}
-
-export type EventLevel = "info" | "success" | "warn" | "error";
-
-export interface TimelineEvent {
-  id: string;
-  at: string;
-  actor: string;
-  eventType: string;
-  summary: string;
-  level: EventLevel;
 }
 
 export interface Skill {
@@ -100,3 +132,5 @@ export interface TreeNode {
   meta?: string;
   children?: TreeNode[];
 }
+
+export type ConnectionStatus = "connecting" | "open" | "closed";

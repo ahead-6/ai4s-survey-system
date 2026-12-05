@@ -1,17 +1,51 @@
 import { Icon } from "../components/Icon";
 import { MODELS, PROJECT, type ModelId } from "../data/mock";
+import type { ConnectionStatus } from "../types";
 
 interface TopBarProps {
   model: ModelId;
   onModelChange: (model: ModelId) => void;
-  approvalPending: boolean;
-  onApprove: () => void;
+  connection: ConnectionStatus;
+  live: boolean;
+  running: boolean;
+  started: boolean;
+  doneCount: number;
+  totalSteps: number;
+  loading: boolean;
+  onRun: () => void;
+  onStop: () => void;
   onRestoreBranch: () => void;
   onResetLayout: () => void;
 }
 
-/** 顶部栏：项目标识 + 模型选择 + 计划审批 + 分支恢复。全部为本地交互，不请求后端。 */
-export function TopBar({ model, onModelChange, approvalPending, onApprove, onRestoreBranch, onResetLayout }: TopBarProps) {
+const CONNECTION_TEXT: Record<ConnectionStatus, string> = {
+  open: "事件流已连接",
+  connecting: "事件流连接中",
+  closed: "事件流已断开",
+};
+
+const CONNECTION_DOT: Record<ConnectionStatus, string> = {
+  open: "bg-emerald-400",
+  connecting: "bg-amber-400 animate-pulse",
+  closed: "bg-rose-400",
+};
+
+/** 顶部栏：模型选择 + 计划审批（真实触发 /run/start）+ 分支恢复 + 连接状态。 */
+export function TopBar({
+  model,
+  onModelChange,
+  connection,
+  live,
+  running,
+  started,
+  doneCount,
+  totalSteps,
+  loading,
+  onRun,
+  onStop,
+  onRestoreBranch,
+  onResetLayout,
+}: TopBarProps) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 bg-rail-900 px-4 text-slate-100">
       <div className="flex items-center gap-2.5">
@@ -45,9 +79,23 @@ export function TopBar({ model, onModelChange, approvalPending, onApprove, onRes
           布局复位
         </button>
 
-        <span className="mono flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-          mock 数据
+        <span
+          className="mono flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-300"
+          title={`${CONNECTION_TEXT[connection]}（/ws/timeline）`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${CONNECTION_DOT[connection]}`} />
+          {CONNECTION_TEXT[connection]}
+        </span>
+
+        <span
+          className={`mono hidden items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] sm:flex ${
+            live
+              ? "border-emerald-800 bg-emerald-950/40 text-emerald-300"
+              : "border-amber-800 bg-amber-950/40 text-amber-300"
+          }`}
+          title={live ? "数据来自后端接口" : "后端未连接，显示 mock 兜底数据"}
+        >
+          {live ? "live 数据" : "mock 兜底"}
         </span>
 
         <label className="relative flex items-center">
@@ -66,24 +114,37 @@ export function TopBar({ model, onModelChange, approvalPending, onApprove, onRes
           <Icon name="chevron" className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400" />
         </label>
 
-        <button
-          type="button"
-          onClick={onApprove}
-          disabled={!approvalPending}
-          className={[
-            "btn",
-            approvalPending
-              ? "bg-blue-600 text-white hover:bg-blue-500"
-              : "cursor-default border border-slate-700 bg-slate-800 text-slate-400",
-          ].join(" ")}
-          title="审批当前执行计划（Plan-First 闸门）"
-        >
-          <Icon name={approvalPending ? "check" : "shield"} className="h-3.5 w-3.5" />
-          {approvalPending ? "计划审批" : "已审批"}
-          {approvalPending && (
-            <span className="ml-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-900">1</span>
-          )}
-        </button>
+        {running ? (
+          <button
+            type="button"
+            onClick={onStop}
+            className="btn bg-rose-500 text-white hover:bg-rose-400"
+            title="停止演示运行（POST /run/stop）"
+          >
+            <Icon name="spinner" className="h-3.5 w-3.5 animate-spin" />
+            停止运行
+            <span className="mono ml-0.5 rounded bg-black/20 px-1 text-[10px]">
+              {doneCount}/{totalSteps}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRun}
+            disabled={loading}
+            className="btn bg-blue-600 text-white hover:bg-blue-500"
+            title="审批计划并启动演示运行（POST /run/start）"
+          >
+            <Icon name={started ? "play" : "check"} className="h-3.5 w-3.5" />
+            {started ? "再次运行" : "计划审批"}
+            {!started && <span className="ml-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-900">1</span>}
+            {started && (
+              <span className="mono ml-0.5 rounded bg-black/20 px-1 text-[10px]">
+                {doneCount}/{totalSteps}
+              </span>
+            )}
+          </button>
+        )}
 
         <button type="button" onClick={onRestoreBranch} className="btn btn-dark" title="从历史分支恢复工作区（mock）">
           <Icon name="branch" className="h-3.5 w-3.5" />

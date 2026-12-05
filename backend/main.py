@@ -1,6 +1,6 @@
-"""FastAPI 最小可运行骨架 / Minimal runnable backend (step 2).
+"""FastAPI 后端 / Runnable backend (step 4)。
 
-五个接口 + 健康检查，全部**不依赖外部网络**（无 OpenAlex、无 LLM 调用）：
+九个 HTTP 接口 + 一个 WebSocket，全部**不依赖外部网络**（无 OpenAlex、无 LLM 调用）：
 
 ====================  ===========================================================
 接口                   说明
@@ -10,7 +10,11 @@
 ``POST /search``      双模式检索（seed_dois 滚雪球 / keywords 批量），读 SQLite
 ``POST /write``       分节写作，返回带 [1][2] 引用占位的模拟正文
 ``POST /validate``    引用规则校验（ID 存在性 / DOI 重复 / IEEE 格式）
+``GET  /timeline``    事件流回填（最近 N 条，页面刷新不丢历史）
+``POST /run/start``   启动演示调度，按步骤逐条推送生命周期事件
+``POST /run/stop``    取消当前演示运行
 ``GET  /healthz``     存活探针 + 文献表条数
+``WS   /ws/timeline`` 实时事件流（连上先发快照，之后逐条推送 + 心跳）
 ====================  ===========================================================
 
 启动（在仓库根目录）::
@@ -20,12 +24,16 @@
 数据：``backend/db.py`` 管理的 SQLite（默认 ``data/ai4s.db``），启动时自动建表并灌入
 ``data/seed_papers.json`` 的 9 篇种子文献（9 篇均从你提供的 PDF 抽取真实元数据）。
 
-本文件所有模拟数据处均标注 ``# TODO: mock data, replace in step N``。
+事件流：``backend/events.py`` 的 ``TimelineBus`` 是唯一发布入口；``/run/start`` 启动的
+**演示调度器**按真实时序逐条发布 agent 生命周期事件，用来联调前端 Timeline。
+它不执行真正的检索/写作（那是 P5/P6），因此相关位置标注 ``# TODO: mock data``。
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -37,33 +45,52 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from agents import agent_cards
 from agents.citation_validation_agent import RULE_VERSION, validate_citations
 from backend import db
+from backend.events import TimelineBus
 
-API_VERSION = "0.2.0-step2"
+API_VERSION = "0.3.0-step4"
 SERVICE_NAME = "ai4s-survey-workbench-backend"
+
+# 单 worker 进程内总线；多 worker 部署时需换成 Redis pub/sub（P6 再考虑）
+bus = TimelineBus()
 
 
 # --------------------------------------------------------------------------- 生命周期
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """启动时建表并确保种子数据存在；关闭时无资源需要释放（SQLite 每请求短连接）。"""
+    """启动时建表并确保种子数据存在；关闭时取消进行中的演示运行。"""
     db.init_db()
     inserted = db.seed_if_empty()
     app.state.seeded = inserted
     app.state.papers = db.count_papers()
-    yield
+    app.state.run_task = None
+    app.state.run_id = ""
+
+    bus.publish(
+        actor="system",
+        event_type="system.ready",
+        level="info",
+        summary=f"后端就绪：{app.state.papers} 篇种子文献已入库（{API_VERSION}）",
+        payload={"papers": app.state.papers, "version": API_VERSION},
+    )
+    try:
+        yield
+    finally:
+        task = getattr(app.state, "run_task", None)
+        if task and not task.done():
+            task.cancel()
 
 
 app = FastAPI(
     title="AI4S Survey Workbench API",
     version=API_VERSION,
-    description="作业2 step 2：后端最小可运行骨架（模拟数据，不接真实外部 API）",
+    description="作业2 step 4：前后端联调版（agents/plan/search + 实时事件流，仍为演示数据）",
     lifespan=lifespan,
 )
 
@@ -159,6 +186,40 @@ class ValidateRequest(BaseModel):
     )
 
 
+class EventOut(BaseModel):
+    """时间线事件（与前端 ``types.ts::TimelineEvent`` 一一对应）。"""
+
+    seq: int
+    at: str
+    ts: str
+    run_id: str
+    actor: str
+    event_type: str
+    level: Literal["info", "success", "warn", "error"]
+    summary: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class TimelineResponse(BaseModel):
+    events: list[EventOut]
+    count: int
+    subscribers: int
+    note: str
+
+
+class RunStartRequest(BaseModel):
+    topic: str = Field(default="智能体思维链压缩综述", min_length=1, max_length=200)
+    interval_ms: int = Field(default=450, ge=150, le=5000, description="事件间隔（毫秒），便于肉眼观察")
+
+
+class RunStartResponse(BaseModel):
+    run_id: str
+    topic: str
+    steps: int
+    interval_ms: int
+    note: str
+
+
 # --------------------------------------------------------------------------- 接口
 @app.get("/", tags=["meta"])
 async def root() -> dict[str, Any]:
@@ -167,7 +228,18 @@ async def root() -> dict[str, Any]:
         "service": SERVICE_NAME,
         "version": API_VERSION,
         "papers": db.count_papers(),
-        "endpoints": ["/agents", "/plan", "/search", "/write", "/validate", "/healthz"],
+        "endpoints": [
+            "/agents",
+            "/plan",
+            "/search",
+            "/write",
+            "/validate",
+            "/timeline",
+            "/run/start",
+            "/run/stop",
+            "/healthz",
+            "/ws/timeline",
+        ],
     }
 
 
@@ -180,6 +252,8 @@ async def healthz() -> dict[str, Any]:
         "version": API_VERSION,
         "papers": db.count_papers(),
         "db": str(db.db_path()),
+        "events": bus.count,
+        "ws_subscribers": bus.subscriber_count,
     }
 
 
@@ -341,6 +415,219 @@ async def validate(payload: ValidateRequest) -> dict[str, Any]:
         "issues": [issue.to_dict() for issue in report.issues],
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+
+
+# --------------------------------------------------------------------------- 事件流
+_STEP_ARTIFACTS: dict[str, str] = {
+    "step-1": "search.records",
+    "step-2": "stats.tables",
+    "step-3": "outline",
+    "step-4": "survey.draft",
+    "step-5": "validation.report",
+}
+
+_STEP_TOOLS: dict[str, tuple[str, str]] = {
+    "step-1": ("academic_search", "seed_dois=9, keywords=压缩"),
+    "step-2": ("sqlite_query", "group by source_type, category"),
+    "step-5": ("citation_rules", f"rule_version={RULE_VERSION}"),
+}
+
+
+async def _simulate_run(run_id: str, topic: str, interval: float) -> None:
+    """演示调度器：按 5 步计划逐条发布 agent 生命周期事件（供前端 Timeline 实时滚动）。
+
+    TODO: mock data, replace in step 6 —— 换成 ``PlanningMasterAgent`` 真实派发，
+    事件由 ``LedgerRecorder`` 写账本时同步 publish（event_type 与 payload 结构不变）。
+    """
+    steps = _plan_steps(topic)
+    agent_status = {card.name: card.status for card in agent_cards()}
+    started = time.monotonic()
+
+    try:
+        bus.publish(
+            actor="planning_master",
+            event_type="run.started",
+            level="info",
+            summary=f"开始执行「{topic}」：{len(steps)} 步计划",
+            run_id=run_id,
+            payload={"topic": topic, "steps": len(steps)},
+        )
+        await asyncio.sleep(interval * 0.6)
+        bus.publish(
+            actor="planning_master",
+            event_type="plan.created",
+            level="success",
+            summary=f"生成 {len(steps)} 步计划（plan-first v1，DAG 校验通过）",
+            run_id=run_id,
+            payload={"steps": [step.step_id for step in steps]},
+        )
+        await asyncio.sleep(interval)
+        bus.publish(
+            actor="human",
+            event_type="plan.approved",
+            level="info",
+            summary="计划审批通过（本地工作区）",
+            run_id=run_id,
+        )
+
+        for index, step in enumerate(steps, start=1):
+            title = step.description.split("：", 1)[0]
+            agent = step.agent_name
+
+            await asyncio.sleep(interval)
+            bus.publish(
+                actor="planning_master",
+                event_type="plan.step.scheduled",
+                level="info",
+                summary=f"{step.step_id} → {agent}（{index}/{len(steps)}）",
+                run_id=run_id,
+                payload={"step_id": step.step_id, "agent": agent, "index": index},
+            )
+
+            await asyncio.sleep(interval)
+            bus.publish(
+                actor=agent,
+                event_type="agent.started",
+                level="info",
+                summary=f"{title}开始",
+                run_id=run_id,
+                payload={"step_id": step.step_id, "agent": agent},
+            )
+
+            tool = _STEP_TOOLS.get(step.step_id)
+            if tool:
+                await asyncio.sleep(interval * 0.8)
+                bus.publish(
+                    actor=agent,
+                    event_type="tool.called",
+                    level="info",
+                    summary=f"{tool[0]}({tool[1]})",
+                    run_id=run_id,
+                    payload={"step_id": step.step_id, "tool": tool[0]},
+                )
+
+            if agent_status.get(agent) == "placeholder":
+                bus.publish(
+                    actor=agent,
+                    event_type="agent.degraded",
+                    level="warn",
+                    summary=f"{agent} 为占位实现，改用规则脚本产出统计",
+                    run_id=run_id,
+                    payload={"step_id": step.step_id, "agent": agent},
+                )
+
+            await asyncio.sleep(interval * 0.8)
+            kind = _STEP_ARTIFACTS.get(step.step_id, "artifact")
+            bus.publish(
+                actor=agent,
+                event_type="artifact.created",
+                level="success",
+                summary=f"{kind} v1 已产出",
+                run_id=run_id,
+                payload={"step_id": step.step_id, "kind": kind, "version": 1},
+            )
+
+            await asyncio.sleep(interval * 0.6)
+            bus.publish(
+                actor=agent,
+                event_type="agent.finished",
+                level="success",
+                summary=f"{title}完成",
+                run_id=run_id,
+                payload={"step_id": step.step_id, "agent": agent, "status": "done"},
+            )
+
+        bus.publish(
+            actor="planning_master",
+            event_type="run.finished",
+            level="success",
+            summary=f"全部 {len(steps)} 步完成，耗时 {time.monotonic() - started:.1f}s",
+            run_id=run_id,
+            payload={"steps": len(steps)},
+        )
+    except asyncio.CancelledError:
+        bus.publish(
+            actor="planning_master",
+            event_type="run.cancelled",
+            level="warn",
+            summary="运行被取消（用户停止或被新运行抢占）",
+            run_id=run_id,
+        )
+        raise
+
+
+@app.get("/timeline", response_model=TimelineResponse, tags=["timeline"])
+async def get_timeline(limit: int = Query(default=80, ge=1, le=500)) -> TimelineResponse:
+    """事件流回填：页面刷新后先拿历史，再靠 WebSocket 接增量。"""
+    events = [EventOut(**event.to_dict()) for event in bus.recent(limit)]
+    return TimelineResponse(
+        events=events,
+        count=bus.count,
+        subscribers=bus.subscriber_count,
+        note="演示事件由 /run/start 的调度器产生；P6 换成账本写入端",
+    )
+
+
+@app.post("/run/start", response_model=RunStartResponse, tags=["timeline"])
+async def start_run(payload: RunStartRequest) -> RunStartResponse:
+    """启动演示运行：按 5 步计划逐条推送事件（同一时刻只保留一个运行）。"""
+    previous = getattr(app.state, "run_task", None)
+    if previous and not previous.done():
+        previous.cancel()
+
+    run_id = f"run-{uuid.uuid4().hex[:8]}"
+    interval = payload.interval_ms / 1000
+    app.state.run_task = asyncio.create_task(_simulate_run(run_id, payload.topic, interval))
+    app.state.run_id = run_id
+    return RunStartResponse(
+        run_id=run_id,
+        topic=payload.topic,
+        steps=len(_plan_steps(payload.topic)),
+        interval_ms=payload.interval_ms,
+        note="演示调度器按真实时序推送事件，不执行真实检索/写作（P5/P6 替换）",
+    )
+
+
+@app.post("/run/stop", tags=["timeline"])
+async def stop_run() -> dict[str, Any]:
+    """取消当前演示运行（前端「停止」或联调时手动复位）。"""
+    task = getattr(app.state, "run_task", None)
+    run_id = getattr(app.state, "run_id", "")
+    if task and not task.done():
+        task.cancel()
+        return {"stopped": True, "run_id": run_id}
+    return {"stopped": False, "run_id": run_id}
+
+
+@app.websocket("/ws/timeline")
+async def ws_timeline(websocket: WebSocket) -> None:
+    """实时事件流：连上先发 ``snapshot``（最近 80 条），之后逐条 ``event``，空闲发 ``ping``。"""
+    await websocket.accept()
+    queue = bus.subscribe()
+    try:
+        await websocket.send_json(
+            {
+                "type": "snapshot",
+                "events": [event.to_dict() for event in bus.recent(80)],
+                "count": bus.count,
+            }
+        )
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=15)
+            except asyncio.TimeoutError:
+                await websocket.send_json(
+                    {"type": "ping", "at": datetime.now(timezone.utc).astimezone().strftime("%H:%M:%S")}
+                )
+                continue
+            await websocket.send_json({"type": "event", "event": event.to_dict()})
+    except WebSocketDisconnect:
+        pass
+    except RuntimeError:
+        # 客户端在两条事件之间直接断开时 starlette 抛 RuntimeError，属正常路径
+        pass
+    finally:
+        bus.unsubscribe(queue)
 
 
 if __name__ == "__main__":  # 便于 python backend/main.py 直接调试

@@ -4,10 +4,11 @@
 > Plan-First 智能体编排 + MCP 工具层 + 轨迹账本，用于产出「**智能体思维链压缩
 > （Agent Chain-of-Thought Compression）**」方向的综述（≥ 5 页正文、≥ 200 篇参考文献）。
 
-**当前进度：step 3 完成（前端三栏工作台静态布局，React 18 + TS + Tailwind，mock 数据）。**
-已实测：`pnpm dev` 起服务、`pnpm build` 通过（tsc 无错，dist 179 kB）、组件树 SSR 渲染冒烟 10 项全 PASS。
-后端 step 2 保持可用（`uvicorn backend.main:app`，5 接口已验证），但前端**尚未接任何 API**。
-尚未开始：真实 OpenAlex/LLM 调用、账本落库、K8s 部署。
+**当前进度：step 4 完成（前后端联调 + WebSocket 实时事件流）。**
+已实测：`/agents`、`/plan`、`/search`、`/timeline`、`/run/start` 全部接通，`/ws/timeline` 推送 28 条
+agent 生命周期事件（快照 + 增量 + 心跳），前端三栏在运行中实时更新（计划卡片状态、Timeline 自动滚动、
+Artifact 由事件派生）；`pnpm build` 42 模块通过、`tsc` 0 error。
+尚未开始：真实 OpenAlex/LLM 调用（P5）、账本落库与哈希链（P6）、K8s 部署（P7）。
 
 ---
 
@@ -34,10 +35,11 @@ requirement_homework/
 │
 ├── backend/                      # 服务层
 │   ├── __init__.py
-│   ├── main.py                   # FastAPI：/agents /plan /search /write /validate + /healthz
+│   ├── main.py                   # FastAPI：/agents /plan /search /write /validate /timeline /run/* + WS
+│   ├── events.py                 # 进程内事件总线（发布/订阅 + 环形缓冲），/ws/timeline 的数据源
 │   ├── db.py                     # SQLite 数据层（文献表，200 篇规模字段已定稿）
 │   ├── Dockerfile
-│   └── app/                      # P1–P4 分层预留（api/services/schemas/ws/core），step 2 未使用
+│   └── app/                      # P1–P4 分层预留（api/services/schemas/ws/core），step 4 未使用
 │
 ├── tools/                        # 工具层（MCP 封装，契约就绪，P3 实现）
 │   ├── base.py                   # MCPTool / ToolSpec / ToolResult / ToolRegistry
@@ -55,26 +57,32 @@ requirement_homework/
 │   ├── seed_papers.json          # 9 篇种子文献（从你提供的 PDF 抽取的真实元数据）
 │   └── ai4s.db                   # SQLite（运行期生成，已 gitignore）
 │
-├── frontend/                     # 表现层（step 3：三栏工作台静态布局）
+├── frontend/                     # 表现层（step 4：接后端 REST + WebSocket）
 │   ├── index.html                # Vite 入口
-│   ├── package.json              # React 18 + Vite 5 + Tailwind 3
+│   ├── package.json              # React 18 + Vite 5 + Tailwind 3（无额外运行时依赖）
 │   ├── pnpm-workspace.yaml       # pnpm 11 的 allowBuilds（esbuild）
 │   ├── vite.config.ts / tsconfig.json / tailwind.config.ts / postcss.config.js
 │   ├── Dockerfile
 │   └── src/
 │       ├── main.tsx              # 挂载入口
 │       ├── App.tsx               # 目前只有工作台一个视图
-│       ├── types.ts              # 与后端契约对齐的类型
-│       ├── data/mock.ts          # 唯一 mock 数据源（9 篇种子 / 5 步计划 / 产物 / 事件 / Skills）
+│       ├── types.ts              # 与后端契约一一对齐（wire 字段用 snake_case）
+│       ├── api/client.ts         # fetch / WebSocket 客户端（自动重连，无第三方库）
+│       ├── hooks/useWorkspace.ts # 数据编排：拉 4 个端点 + 常连 WS + 事件→步骤状态映射
+│       ├── data/mock.ts          # 仅在后端未启动时兜底
 │       ├── components/           # Icon / Badge / Resizer
 │       ├── layout/               # TopBar / WorkspaceLayout（三栏 grid + 拖拽）
 │       ├── panels/               # LeftPanel / CenterPanel / RightPanel
 │       ├── styles/index.css      # Tailwind 指令 + 组件类
-│       └── api/ stores/ views/   # 空目录，P4 接路由与状态管理
+│       └── stores/ views/        # 空目录，P6 接路由与持久化
+│
+├── scripts/
+│   └── capture-step4.mjs         # 验收截图脚本（CDP 驱动 headless Chrome，自动点审批并截图）
 │
 └── docs/
-    ├── README.md                 # 设计文档索引
-    └── skeleton-snapshot.md      # 自动生成的全量快照（目录树 + 全部文件内容）
+    ├── README.md                 # 文档索引与截图说明
+    ├── frontend-step4.png        # step 4 验收主图（运行中：事件流 + 计划推进）
+    └── frontend-step3.png        # step 3 静态版，留作前后对比
 ```
 
 `frontend/` 已从 step 1 的 Preact 骨架切到 **React 18**（原 `package.json` 里 preact 与 react 混装、
@@ -242,12 +250,12 @@ uvicorn backend.main:app --reload --port 8000
 
 ```bash
 curl -s http://127.0.0.1:8000/healthz
-# {"status":"ok","service":"ai4s-survey-workbench-backend","version":"0.2.0-step2","papers":9,"db":"...data/ai4s.db"}
+# {"status":"ok","service":"ai4s-survey-workbench-backend","version":"0.3.0-step4","papers":9,"events":1,"ws_subscribers":0,...}
 ```
 
 重置数据：`python -m backend.db --reset`（或删掉 `data/ai4s.db` 后重启）。
 
-### 6.3 五条 curl 示例
+### 6.3 八条 curl 示例
 
 ```bash
 BASE=http://127.0.0.1:8000
@@ -274,6 +282,29 @@ curl -s -X POST $BASE/write \
 curl -s -X POST $BASE/validate \
   -H "Content-Type: application/json" \
   -d '{"citations":["[1] Z. Li, J. Zhong, \"Making Slow Thinking Faster,\" in Proc. ICLR, 2026, pp. 1-12.","P0001","[99]"]}'
+
+# 6) GET /timeline —— 事件流回填（刷新页面先拿历史）
+curl -s "$BASE/timeline?limit=20"
+
+# 7) POST /run/start —— 启动演示调度（200ms 一步，便于肉眼观察）
+curl -s -X POST $BASE/run/start \
+  -H "Content-Type: application/json" \
+  -d '{"topic":"智能体思维链压缩综述","interval_ms":200}'
+
+# 8) POST /run/stop —— 取消当前运行
+curl -s -X POST $BASE/run/stop
+```
+
+看实时事件流（任选其一）：
+
+```bash
+# 浏览器控制台
+new WebSocket("ws://127.0.0.1:8000/ws/timeline").onmessage = (e) => console.log(JSON.parse(e.data));
+
+# 或 npx wscat
+npx wscat -c ws://127.0.0.1:8000/ws/timeline
+# < {"type":"snapshot","events":[...],"count":1}
+# < {"type":"event","event":{"seq":6,"event_type":"agent.started","summary":"文献检索开始",...}}
 ```
 
 > **PowerShell 注意**：`curl.exe` 会把 JSON 里的双引号吃掉，导致 422。
@@ -289,7 +320,14 @@ curl -s -X POST $BASE/validate \
 | POST | `/search` | `{"seed_dois":[...],"keywords":[...],"limit":200}` | `{papers[], count, total_matched, limit, modes, note}` |
 | POST | `/write` | `{"outline":[...],"section":"研究现状"}` | `{section, content, citations[], citation_ids[], word_count, generator}` |
 | POST | `/validate` | `{"citations":[...]}` | `{ok, total, resolved, rule_version, counts_by_code, issues[], checked_at}` |
-| GET | `/healthz` | — | `{status, service, version, papers, db}` |
+| GET | `/timeline` | `?limit=80` | `{events[], count, subscribers, note}`，事件按 `seq` 升序 |
+| POST | `/run/start` | `{"topic": str, "interval_ms": 450}` | `{run_id, topic, steps, interval_ms, note}`；后台逐条 publish |
+| POST | `/run/stop` | — | `{stopped, run_id}` |
+| WS | `/ws/timeline` | — | 先 `{"type":"snapshot",...}`，后逐条 `{"type":"event",...}`，空闲 `{"type":"ping"}` |
+| GET | `/healthz` | — | `{status, service, version, papers, db, events, ws_subscribers}` |
+
+事件对象：`{seq, at, ts, run_id, actor, event_type, level, summary, payload}`，
+`event_type ∈ {run.*, plan.*, plan.step.scheduled, agent.started/finished/degraded, tool.called, artifact.created, system.ready}`。
 
 `/search` 返回**对象而非裸数组**：`papers` 是列表，`total_matched` 用于「已返回 n / 命中 m」，
 `modes` 标明本次走了哪种模式。裸数组在加分页时无法向后兼容，故 step 2 就定成对象。
@@ -297,30 +335,38 @@ curl -s -X POST $BASE/validate \
 固定 5 步计划（`/plan`）：文献检索 → 分类归档 → 提纲设计 → 分节写作 → 引用校验，
 分别对应 `literature_search` / `data_analysis` / `method_design` / `survey_writing` / `citation_validation`。
 
-### 6.5 启动前端（step 3）
+### 6.5 启动前后端（step 4，两个终端）
 
 ```bash
+# 终端 1 —— 后端（必须先起，前端要连它）
+uvicorn backend.main:app --reload --port 8000
+
+# 终端 2 —— 前端
 cd frontend
 pnpm dev                 # 等价 npm run dev
 # VITE v5.4.21  ready in 400 ms
 # ➜  Local:   http://localhost:5173/
 ```
 
-浏览器打开 <http://localhost:5173> 即可看到三栏工作台。**此时不连后端**：页面数据全部来自
-`src/data/mock.ts`，关掉 uvicorn 也不影响显示。
+浏览器打开 <http://localhost:5173>，顶栏会显示「事件流已连接 / live 数据」。
+只起前端时不会报错：接口失败自动回落 `src/data/mock.ts`，顶栏变「mock 兜底」并给出可关闭的黄色提示条。
 
-其他命令：
+> WebSocket 依赖：`uvicorn[standard]`（`pyproject.toml` 已声明）。若环境里只装了裸 `uvicorn`，
+> `/ws/timeline` 会返回 `Unsupported upgrade request`，补装即可：`pip install "uvicorn[standard]"`。
+
+前端命令（实测）：
 
 | 命令 | 作用 | 实测 |
 |---|---|---|
-| `pnpm dev` | Vite dev server（HMR） | 200 OK，模块正常转译 |
-| `pnpm build` | `tsc --noEmit && vite build` | 通过，dist 179 kB（gzip 58 kB） |
+| `pnpm dev` | Vite dev server（HMR） | 200 OK，`/src/hooks/useWorkspace.ts` 正常转译 |
+| `pnpm build` | `tsc --noEmit && vite build` | 42 模块通过，dist 187 kB（gzip 61 kB） |
 | `pnpm typecheck` | 只做类型检查 | 0 error |
 | `pnpm preview` | 预览 dist 产物 | — |
+| `node scripts/capture-step4.mjs` | CDP 驱动 Chrome 跑一遍并截图 | 生成 `docs/frontend-step4.png` |
 
 ---
 
-## 7. 三栏工作台布局（step 3）
+## 7. 工作台与实时事件流（step 4）
 
 三栏用 CSS Grid，宽度可拖拽（不是写死的比例）：
 
@@ -329,25 +375,50 @@ grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
                           ↑拖拽          中栏吃掉剩余空间        ↑拖拽
 ```
 
-- **左栏（深色 rail）**：项目树（「智能体思维链压缩综述」→ 工作流/文献库/产物/Notebook）、
-  文献库表格（9 条种子，标题 + 年份 + DOI + 分类标签；两篇缺 DOI 显示「DOI 待补」）、Skills 入口（4 个 MCP 技能）。
-- **中栏（白色）**：上方对话区（消息流 + 输入框 + 快捷提示），下方 Plan-First 执行计划 5 张卡片
-  （智能体名、状态图标、耗时、依赖、产物 kind）。
-- **右栏（浅灰）**：三个 Tab —— Artifact（版本化产物 v1–v3，含草稿/待审/定稿状态）、
-  Notebook（3 个代码单元格占位，运行按钮禁用）、Timeline（8 条事件流，按 level 着色）。
-- **顶栏**：模型下拉（4 个）、计划审批（带待审批角标，点完变「已审批」）、分支恢复、布局复位。
+实拍截图（点「计划审批」后 4 秒，`docs/frontend-step4.png`）：
 
-实拍截图（Chrome headless，1680×1000，对 `pnpm build` 产物）：
+![三栏工作台 + 实时事件流](docs/frontend-step4.png)
 
-![三栏工作台](docs/frontend-step3.png)
+### 7.1 每个面板的数据来源
 
-| Tab | 截图 |
-|---|---|
-| Artifact | 上图右栏（版本化产物 v1–v3，含草稿/待审状态） |
-| Notebook | [frontend-step3-notebook.png](docs/frontend-step3-notebook.png) |
-| Timeline | [frontend-step3-timeline.png](docs/frontend-step3-timeline.png) |
+| 面板 | 数据来源 | 刷新方式 |
+|---|---|---|
+| 左栏 · 文献库 | `POST /search`（默认返回全部 9 篇） | 首次加载 + 输入关键词回车 |
+| 左栏 · 文献库计数 | `count / total_matched / modes` | 同 `/search` |
+| 中栏 · 计划卡片 | `POST /plan` 的 `steps[]` | 首次加载 |
+| 中栏 · 卡片状态 | `plan.step.scheduled` / `agent.finished` 事件 | WS 实时 |
+| 中栏 · 「占位」标签 | `GET /agents` 里 `status=placeholder` | 首次加载 |
+| 右栏 · Timeline | `GET /timeline` 回填 + `/ws/timeline` 增量 | 实时，自动贴底 |
+| 右栏 · Artifact | 由 `artifact.created` 事件派生版本 | 实时 |
+| 顶栏 · 进度与运行态 | `runId` + `doneCount/total` | 实时 |
+| 顶栏 · 「计划审批」 | `POST /run/start` | 点击 |
 
-交互细节：
+对话区仍为本地状态（P5 接 LLM 后端）；产物正文与 Notebook 执行也在后续步骤。
+
+### 7.2 事件流是怎么走通的
+
+```text
+点「计划审批」 → POST /run/start → asyncio 后台任务 _simulate_run
+      → TimelineBus.publish(每条事件) → 环形缓冲(recent 500)
+      → 每个 WebSocket 订阅者各自的 asyncio.Queue → ws.send_json
+      → 前端 connectTimeline → mergeEvents(按 seq 去重) → setSteps / setEvents
+```
+
+- **连接即回填**：连上先收 `snapshot`（最近 80 条），所以刷新页面事件不丢；
+  再收 `event` 增量；15 秒无事件时服务端发 `ping` 保活，也让断线能被及时发现。
+- **重连**：前端按 0.5s→1s→2s→4s→8s 退避重连，顶栏状态灯同步（绿/黄/红）。
+- **事件 → 步骤状态**：`plan.step.scheduled` → 执行中，`agent.finished` → 完成，
+  `agent.failed` → 失败，`run.started` → 全部重置为等待。映射函数在
+  `frontend/src/hooks/useWorkspace.ts::reduceSteps`，一处可改。
+- **慢消费者隔离**：每个订阅者一个队列，满了丢自己最旧的一条（`bus.dropped` 计数），
+  不会拖住发布方。
+- **换真编排**：把 `_simulate_run` 换成 `PlanningMasterAgent` 派发、`TimelineBus.publish`
+  挪到 `LedgerRecorder` 写账本处即可，事件结构与前端代码都不用动（P6）。
+
+一次演示运行会产生 28 条事件（5 步 × 5~6 条 + 运行首尾），默认 450ms 间隔，约 12 秒跑完；
+`interval_ms` 可调到 200ms 快速过一遍。
+
+### 7.3 交互细节
 
 | 行为 | 说明 |
 |---|---|
@@ -355,10 +426,10 @@ grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
 | 键盘 | 分隔条 `tabIndex=0`，←/→ 每次 16px |
 | 宽度持久化 | 写入 `localStorage["ai4s.workspace.widths"]`，刷新保持 |
 | 窄屏 | 窗口 < 约 1000px 时整页横向滚动，中栏不会被挤没 |
-| 消息发送 | 本地追加 + 600ms 后的 mock 回执，不走网络 |
-
-`data/mock.ts` 是唯一的假数据入口，P4 只需把 `PAPERS`→`POST /search`、`PLAN_STEPS`→`POST /plan`、
-`MESSAGES`→WebSocket、`ARTIFACTS`/`TIMELINE`→账本事件替换掉，组件不用改。
+| 左栏检索 | 输入关键词回车 → `POST /search`，标题/摘要/场地模糊匹配 |
+| 运行控制 | 未运行显示「计划审批」，运行中变「停止运行」（红），完成后变「再次运行」 |
+| 深链接 | 右栏 Tab 写进 URL hash（`#artifact` / `#notebook` / `#timeline`），可直接分享 |
+| 后端未启动 | 回落 mock + 黄条提示，不白屏 |
 
 ---
 
@@ -375,6 +446,9 @@ Plan-First 流程：
 `seq` 单调递增，`hash = sha256(prev_hash | 规范序列化字段)`，`InMemoryLedgerStore.verify_chain()` 可验篡改。
 Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxonomy` / `outline` /
 `method.matrix` / `survey.draft` / `survey.final` / `refs.bib` / `validation.report` …
+
+step 4 的 `backend/events.py` 已经把这套字典在**传输层**跑通（`seq` 与账本同义、字段同名）；
+P6 要做的是把发布点从 `_simulate_run` 换到 `LedgerRecorder.append()`，让 `hash` 链一起进事件。
 
 ---
 
@@ -405,15 +479,16 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 | 作业2 要求 | 落点 | 状态 |
 |---|---|---|
-| WorkBuddy 三栏工作台 | `frontend/src/{layout,panels}` | **step 3 完成**（静态布局 + 拖拽） |
-| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 契约 + 计划接口就绪；调度 P4 |
-| 6 个智能体 | `agents/` 6 个类 + 注册表 | **step 2 完成**（/agents 可读） |
-| MCP 工具层 | `tools/` | 契约就绪，P3 |
-| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；前端 Timeline 已占位 |
-| 文献表 200 篇规模 | `backend/db.py` | **step 2 完成**（9 条种子） |
+| WorkBuddy 三栏工作台 | `frontend/src/{layout,panels}` | **step 4 完成**（拖拽 + 真实数据 + 实时事件流） |
+| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 计划接口 + 事件流就绪；LLM 编排 P6 |
+| 6 个智能体 | `agents/` 6 个类 + 注册表 | **step 2 完成**（/agents 可读，前端已标「占位」） |
+| 实时事件流（架构图硬性要求） | `backend/events.py` + `WS /ws/timeline` + 右栏 Timeline | **step 4 完成**（快照/增量/心跳/重连） |
+| MCP 工具层 | `tools/` | 契约就绪，P5 |
+| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；事件结构已对齐，P6 落库 |
+| 文献表 200 篇规模 | `backend/db.py` | **step 2 完成**（9 条种子，前端可检索） |
 | 引用校验（真实/格式/可追溯） | `agents/citation_validation_agent.py` | **step 2 完成**（3 条硬规则） |
-| 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | P5 |
-| 技术栈（FastAPI / React / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | **step 3 完成**（前端已可构建） |
+| 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | P7 |
+| 技术栈（FastAPI / React / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | **step 4 完成**（REST + WS 已联调） |
 
 ---
 
@@ -421,7 +496,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 | step | 内容 | 替换点（代码中的 TODO 标记） |
 |---|---|---|
-| step 4 | 前后端联调：`/agents`、`/plan`、`/search` 接进 UI + WebSocket 进度 | `data/mock.ts` → `src/api/`；`WorkspaceLayout` 的本地状态 |
-| step 5 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重 | `db.load_seed_records`、`/search` 的数据来源 |
-| step 6 | 编排引擎落库：LLM 生成计划、审批、账本写入、Timeline 实时追加 | `_plan_steps`、`planning_master.run` |
-| step 7 | 写作 + 校验闭环：证据绑定、DOI 在线核验、支撑性判定 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |
+| ~~step 4~~ | ~~前后端联调 + WebSocket 事件流~~ | **已完成**：`src/api/client.ts`、`hooks/useWorkspace.ts`、`backend/events.py` |
+| step 5 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重，补 200 篇与来源配额 | `db.load_seed_records`、`/search` 的数据来源、`_STEP_TOOLS` |
+| step 6 | 编排引擎落库：LLM 生成计划、审批、账本写入、Timeline 接账本 | `_plan_steps`、`_simulate_run`、`planning_master.run` |
+| step 7 | 写作 + 校验闭环（≥5 页 / ≥200 引用）+ 视觉打磨 + K8s 部署 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |

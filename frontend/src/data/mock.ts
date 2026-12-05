@@ -1,17 +1,15 @@
 /**
- * 静态 mock 数据（step 3）。
+ * 兜底数据（step 4）。
  *
- * 文献 9 条来自 `data/seed_papers.json`（从 PDF 抽取的真实元数据），
- * 未编造标题/作者/年份；两篇 ACL/EMNLP 论文的 DOI 暂缺，`doi` 留空由 UI 显示「DOI 待补」，
- * 不使用假 DOI，避免后续被误抄进综述参考文献表。
+ * 正常路径下界面读的是后端真实响应：`/agents`、`/plan`、`/search`、`/ws/timeline`。
+ * 本文件只在**后端未启动**时兜底，保证前端能独立演示（顶部会显示「mock 兜底」）。
  *
- * TODO(step 4): 换成 `POST /search` 与 `GET /agents` 的真实响应；
- * TODO(step 5): 计划/Artifact/Timeline 换成账本事件流（WebSocket）。
+ * 文献 9 条来自 `data/seed_papers.json`（从 PDF 抽取的真实元数据）；两篇 ACL/EMNLP 论文
+ * DOI 暂缺（`doi: ""`），UI 显示「DOI 待补」而不是假 DOI。
  */
 
 import type {
-  Agent,
-  Artifact,
+  ArtifactView,
   ChatMessage,
   Paper,
   PlanStep,
@@ -24,7 +22,7 @@ export const PROJECT = {
   id: "proj-cot-compression",
   name: "智能体思维链压缩综述",
   branch: "plan/v1",
-  runId: "run-20261205-01",
+  topic: "智能体思维链压缩综述",
   owner: "本地工作区",
 } as const;
 
@@ -37,46 +35,6 @@ export const MODELS = [
 
 export type ModelId = (typeof MODELS)[number]["id"];
 
-/** 与后端 `GET /agents` 同构（step 2 实测返回） */
-export const AGENTS: Agent[] = [
-  {
-    name: "planning_master",
-    type: "master",
-    status: "core",
-    description: "将自然语言研究请求转化为带依赖关系的执行计划，并调度 5 个子智能体协同完成综述。",
-  },
-  {
-    name: "literature_search",
-    type: "sub",
-    status: "core",
-    description: "构造检索式，跨源检索并筛选文献，输出满足 200 篇与来源配额的候选集合。",
-  },
-  {
-    name: "method_design",
-    type: "sub",
-    status: "core",
-    description: "从筛选后的文献中归纳分类学、生成三级提纲与章节文献预算，并输出方法对比矩阵。",
-  },
-  {
-    name: "data_analysis",
-    type: "sub",
-    status: "placeholder",
-    description: "统计文献来源与年份分布、聚类主题、生成综述所需图表（占位，P5 实现）。",
-  },
-  {
-    name: "survey_writing",
-    type: "sub",
-    status: "core",
-    description: "按提纲分节撰写综述，逐段绑定引用证据，消费校验报告完成修订并导出终稿。",
-  },
-  {
-    name: "citation_validation",
-    type: "sub",
-    status: "core",
-    description: "校验每条引用的真实性与格式一致性，并判定论断是否被原文支持，输出可执行的修订报告。",
-  },
-];
-
 export const AGENT_LABELS: Record<string, string> = {
   planning_master: "规划主智能体",
   literature_search: "文献检索智能体",
@@ -86,165 +44,220 @@ export const AGENT_LABELS: Record<string, string> = {
   citation_validation: "引用校验智能体",
 };
 
-export const PAPERS: Paper[] = [
+export const MOCK_PAPERS: Paper[] = [
   {
     id: "P0001",
-    refNo: 1,
+    ref_no: 1,
     title: "Making Slow Thinking Faster: Compressing LLM Chain-of-Thought via Step Entropy",
     authors: ["Zeju Li", "Jianyuan Zhong", "Ziyang Zheng", "Xiangyu Wen", "Zhijian Xu", "Yingying Cheng", "Fan Zhang", "Qiang Xu"],
     year: 2026,
-    doi: "10.48550/arXiv.2508.03346",
-    sourceType: "期刊会议",
+    doi: "10.48550/arxiv.2508.03346",
+    source_type: "期刊会议",
     venue: "ICLR 2026",
     category: "显式压缩",
-    abstract: "LLMs using CoT prompting excel at complex reasoning but generate verbose thought processes with considerable redundancy.",
+    citekey: "li2026making",
   },
   {
     id: "P0002",
-    refNo: 2,
+    ref_no: 2,
     title: "CoT-Valve: Length-Compressible Chain-of-Thought Tuning",
     authors: ["Xinyin Ma", "Guangnian Wan", "Runpeng Yu", "Gongfan Fang", "Xinchao Wang"],
     year: 2025,
     doi: "",
-    sourceType: "期刊会议",
+    source_type: "期刊会议",
     venue: "ACL 2025",
     category: "显式压缩",
-    abstract: "Reasoning paths compress easily on easy tasks but struggle on hard ones; we explore length-controllable tuning.",
+    citekey: "ma2025cotvalve",
   },
   {
     id: "P0003",
-    refNo: 3,
+    ref_no: 3,
     title: "L1: Controlling How Long A Reasoning Model Thinks With Reinforcement Learning",
     authors: ["Pranjal Aggarwal", "Sean Welleck"],
     year: 2025,
-    doi: "10.48550/arXiv.2503.04697",
-    sourceType: "期刊会议",
+    doi: "10.48550/arxiv.2503.04697",
+    source_type: "期刊会议",
     venue: "COLM 2025",
     category: "显式压缩",
-    abstract: "Reasoning LMs improve at test time by thinking longer, but the length is not controllable; we make it a learned budget.",
+    citekey: "aggarwal2025l1",
   },
   {
     id: "P0004",
-    refNo: 4,
+    ref_no: 4,
     title: "SmartThinker: Progressive Chain-of-Thought Length Calibration for Efficient Large Language Model Reasoning",
     authors: ["Chenzhi Hu", "Qinzhe Hu", "Yuhang Xu", "Junyi Chen", "Ruijie Wang", "Shengzhong Liu", "Jianxin Li", "Fan Wu", "Guihai Chen"],
     year: 2026,
-    doi: "10.48550/arXiv.2603.08000",
-    sourceType: "预印本",
+    doi: "10.48550/arxiv.2603.08000",
+    source_type: "预印本",
     venue: "arXiv",
     category: "显式压缩",
-    abstract: "Progressive length calibration via GRPO to curb redundancy and overthinking in large reasoning models.",
+    citekey: "hu2026smartthinker",
   },
   {
     id: "P0005",
-    refNo: 5,
+    ref_no: 5,
     title: "Think Less, Locally: Local Preference Learning for Reasoning Compression",
     authors: ["Muyao Yuan", "Liyan Xu", "Weizhan Zhang", "Muyan Jiao", "Jiangnan Li", "Jinchao Zhang", "Jie Zhou"],
     year: 2026,
-    doi: "10.48550/arXiv.2611.04814",
-    sourceType: "预印本",
+    doi: "10.48550/arxiv.2611.04814",
+    source_type: "预印本",
     venue: "arXiv",
     category: "显式压缩",
-    abstract: "Local preference learning compresses reasoning trajectories that keep deliberating after sufficient information.",
+    citekey: "yuan2026think",
   },
   {
     id: "P0006",
-    refNo: 6,
+    ref_no: 6,
     title: "ThinkPrune: Pruning Long Chain-of-Thought of LLMs via Reinforcement Learning",
     authors: ["Bairu Hou", "Yang Zhang", "Jiabao Ji", "Yujian Liu", "Kaizhi Qian", "Jacob Andreas", "Shiyu Chang"],
     year: 2025,
-    doi: "10.48550/arXiv.2504.01296",
-    sourceType: "预印本",
+    doi: "10.48550/arxiv.2504.01296",
+    source_type: "预印本",
     venue: "arXiv (under review)",
     category: "显式压缩",
-    abstract: "A simple RL recipe for pruning thinking length instead of forcing early exit.",
+    citekey: "hou2025thinkprune",
   },
   {
     id: "P0007",
-    refNo: 7,
+    ref_no: 7,
     title: "TokenSkip: Controllable Chain-of-Thought Compression in LLMs",
     authors: ["Heming Xia", "Chak Tou Leong", "Wenjie Wang", "Yongqi Li", "Wenjie Li"],
     year: 2025,
     doi: "",
-    sourceType: "期刊会议",
+    source_type: "期刊会议",
     venue: "EMNLP 2025",
     category: "显式压缩",
-    abstract: "Token-level skipping with a controllable compression ratio, backed by importance heuristics.",
+    citekey: "xia2025tokenskip",
   },
   {
     id: "P0008",
-    refNo: 8,
+    ref_no: 8,
     title: "When More Is Less: Understanding Chain-of-Thought Length in LLMs",
     authors: ["Yuyang Wu", "Yifei Wang", "Ziyu Ye", "Tianqi Du", "Stefanie Jegelka", "Yisen Wang"],
     year: 2026,
     doi: "",
-    sourceType: "期刊会议",
+    source_type: "期刊会议",
     venue: "ICLR 2026",
     category: "评估基准",
-    abstract: "Longer is not always better: length and accuracy show a task-dependent turning point.",
+    citekey: "wu2026when",
   },
   {
     id: "P0009",
-    refNo: 9,
+    ref_no: 9,
     title: "When to Forget: Risk-Controlled Context Adaptation for Long-Horizon Agents",
     authors: ["Chenle Chen", "Yangbo Wei", "Zhijie Zheng", "Zhenyu Su", "Qifan Wang", "Junhong Qian", "Chao Yao", "Chen Wu", "Lei He"],
     year: 2026,
-    doi: "10.48550/arXiv.2610.22897",
-    sourceType: "预印本",
+    doi: "10.48550/arxiv.2610.22897",
+    source_type: "预印本",
     venue: "arXiv",
     category: "智能体场景特化",
-    abstract: "Deciding when to retain, compress or remove history blocks under risk control for long-horizon agents.",
+    citekey: "chen2026when",
   },
 ];
 
-export const PLAN_STEPS: PlanStep[] = [
+export const MOCK_STEPS: PlanStep[] = [
   {
-    stepId: "step-1",
-    agentName: "literature_search",
-    title: "文献检索",
-    description: "围绕「智能体思维链压缩」构造布尔检索式，跨源检索并筛选，目标 ≥200 篇且来源配额达标。",
-    status: "done",
-    dependsOn: [],
-    durationMs: 42_000,
-    artifactKind: "search.records",
-  },
-  {
-    stepId: "step-2",
-    agentName: "data_analysis",
-    title: "分类归档",
-    description: "按来源类型与分类学（显式压缩/隐式压缩/智能体场景特化/评估基准）归档，输出分类统计。",
-    status: "done",
-    dependsOn: ["step-1"],
-    durationMs: 11_000,
-    artifactKind: "stats.tables",
-  },
-  {
-    stepId: "step-3",
-    agentName: "method_design",
-    title: "提纲设计",
-    description: "生成三级提纲与每节文献预算，输出方法对比矩阵与论证结构草案。",
-    status: "running",
-    dependsOn: ["step-2"],
-    artifactKind: "outline",
-  },
-  {
-    stepId: "step-4",
-    agentName: "survey_writing",
-    title: "分节写作",
-    description: "按提纲逐节撰写正文，每段绑定 [n] 引用，正文 ≥5 页。",
+    step_id: "step-1",
+    agent_name: "literature_search",
     status: "pending",
-    dependsOn: ["step-3"],
-    artifactKind: "survey.draft",
+    description: "文献检索：围绕「智能体思维链压缩综述」构造布尔检索式，跨源检索并筛选，目标 ≥200 篇且来源配额达标",
+    depends_on: [],
   },
   {
-    stepId: "step-5",
-    agentName: "citation_validation",
-    title: "引用校验",
-    description: "校验 [ID] 是否存在、DOI 是否重复、IEEE 格式是否统一，产出修订报告。",
+    step_id: "step-2",
+    agent_name: "data_analysis",
     status: "pending",
-    dependsOn: ["step-4"],
-    artifactKind: "validation.report",
+    description: "分类归档：按来源类型与主题分类学（显式压缩/隐式压缩/智能体场景特化/评估基准）归档，输出分类统计",
+    depends_on: ["step-1"],
   },
+  {
+    step_id: "step-3",
+    agent_name: "method_design",
+    status: "pending",
+    description: "提纲设计：生成三级提纲与每节文献预算，输出方法对比矩阵与论证结构草案",
+    depends_on: ["step-2"],
+  },
+  {
+    step_id: "step-4",
+    agent_name: "survey_writing",
+    status: "pending",
+    description: "分节写作：按提纲逐节撰写「智能体思维链压缩综述」正文，每段绑定 [n] 引用，正文 ≥5 页",
+    depends_on: ["step-3"],
+  },
+  {
+    step_id: "step-5",
+    agent_name: "citation_validation",
+    status: "pending",
+    description: "引用校验：校验 [ID] 是否存在、DOI 是否重复、IEEE 格式是否统一，产出修订报告",
+    depends_on: ["step-4"],
+  },
+];
+
+const MOCK_TS = "2026-12-05T20:02:11+08:00";
+
+export const MOCK_EVENTS: TimelineEvent[] = [
+  {
+    seq: 1,
+    at: "20:02:11",
+    ts: MOCK_TS,
+    run_id: "run-mock",
+    actor: "system",
+    event_type: "system.ready",
+    level: "info",
+    summary: "后端未连接，当前显示 mock 兜底数据",
+    payload: {},
+  },
+  {
+    seq: 2,
+    at: "20:02:12",
+    ts: MOCK_TS,
+    run_id: "run-mock",
+    actor: "planning_master",
+    event_type: "plan.created",
+    level: "success",
+    summary: "生成 5 步计划（plan-first v1，DAG 校验通过）",
+    payload: {},
+  },
+  {
+    seq: 3,
+    at: "20:05:03",
+    ts: MOCK_TS,
+    run_id: "run-mock",
+    actor: "literature_search",
+    event_type: "artifact.created",
+    level: "success",
+    summary: "search.records v1 已产出",
+    payload: { step_id: "step-1", kind: "search.records", version: 1 },
+  },
+  {
+    seq: 4,
+    at: "20:06:20",
+    ts: MOCK_TS,
+    run_id: "run-mock",
+    actor: "data_analysis",
+    event_type: "agent.degraded",
+    level: "warn",
+    summary: "data_analysis 为占位实现，改用规则脚本产出统计",
+    payload: { step_id: "step-2" },
+  },
+  {
+    seq: 5,
+    at: "20:11:40",
+    ts: MOCK_TS,
+    run_id: "run-mock",
+    actor: "method_design",
+    event_type: "outline.proposed",
+    level: "success",
+    summary: "提纲 v3 生成，第 3 节文献预算 62 篇",
+    payload: { step_id: "step-3" },
+  },
+];
+
+export const ARTIFACTS: ArtifactView[] = [
+  { id: "a1", kind: "outline", version: 3, agentName: "method_design", at: "20:11", title: "综述提纲 outline.md" },
+  { id: "a2", kind: "search.records", version: 1, agentName: "literature_search", at: "20:05", title: "候选文献 search.records.json" },
+  { id: "a3", kind: "stats.tables", version: 1, agentName: "data_analysis", at: "20:06", title: "来源分布 stats.tables.md" },
+  { id: "a4", kind: "refs.bib", version: 1, agentName: "literature_search", at: "20:05", title: "参考文献 refs.bib" },
 ];
 
 export const MESSAGES: ChatMessage[] = [
@@ -267,132 +280,6 @@ export const MESSAGES: ChatMessage[] = [
     role: "system",
     content: "计划 v1 已提交审批 · 审批人：本地工作区",
     at: "20:03",
-  },
-  {
-    id: "m4",
-    role: "agent",
-    agentName: "literature_search",
-    content:
-      "种子集去重后 9 条，命中 7 条与「压缩」相关的记录；已写入 search.records（v1）。ACL/EMNLP 两篇暂无 DOI，已标记待补。",
-    at: "20:05",
-  },
-  {
-    id: "m5",
-    role: "agent",
-    agentName: "method_design",
-    content:
-      "正在生成三级提纲：摘要 / 1 引言 / 2 理论基础 / 3 相关工作 / 4 关键技术 / 5 挑战与趋势 / 6 结论。第 3 节拟按「压缩对象」再分四小节，文献预算 62 篇。",
-    at: "20:11",
-  },
-];
-
-export const ARTIFACTS: Artifact[] = [
-  {
-    id: "a1",
-    kind: "outline",
-    title: "综述提纲 outline.md",
-    version: 3,
-    agentName: "method_design",
-    updatedAt: "20:11",
-    size: "3.2 KB",
-    status: "review",
-  },
-  {
-    id: "a2",
-    kind: "search.records",
-    title: "候选文献 search.records.json",
-    version: 1,
-    agentName: "literature_search",
-    updatedAt: "20:05",
-    size: "18.4 KB",
-    status: "draft",
-  },
-  {
-    id: "a3",
-    kind: "stats.tables",
-    title: "来源分布 stats.tables.md",
-    version: 1,
-    agentName: "data_analysis",
-    updatedAt: "20:06",
-    size: "1.1 KB",
-    status: "draft",
-  },
-  {
-    id: "a4",
-    kind: "refs.bib",
-    title: "参考文献 refs.bib",
-    version: 1,
-    agentName: "literature_search",
-    updatedAt: "20:05",
-    size: "6.7 KB",
-    status: "draft",
-  },
-];
-
-export const TIMELINE: TimelineEvent[] = [
-  {
-    id: "t1",
-    at: "20:02:11",
-    actor: "planning_master",
-    eventType: "plan.created",
-    summary: "生成 5 步计划 v1（DAG 校验通过）",
-    level: "success",
-  },
-  {
-    id: "t2",
-    at: "20:02:12",
-    actor: "human",
-    eventType: "human.approved",
-    summary: "计划 v1 审批通过（本地工作区）",
-    level: "info",
-  },
-  {
-    id: "t3",
-    at: "20:02:13",
-    actor: "planning_master",
-    eventType: "plan.step.scheduled",
-    summary: "step-1 → literature_search 派发",
-    level: "info",
-  },
-  {
-    id: "t4",
-    at: "20:05:02",
-    actor: "literature_search",
-    eventType: "tool.called",
-    summary: "academic_search(seed_dois=9, keywords=压缩) → 7 命中",
-    level: "info",
-  },
-  {
-    id: "t5",
-    at: "20:05:03",
-    actor: "literature_search",
-    eventType: "artifact.created",
-    summary: "search.records v1（9 条，2 条 DOI 待补）",
-    level: "warn",
-  },
-  {
-    id: "t6",
-    at: "20:06:20",
-    actor: "data_analysis",
-    eventType: "stats.computed",
-    summary: "来源分布：期刊会议 5 / 预印本 4；隐式压缩 0 篇",
-    level: "warn",
-  },
-  {
-    id: "t7",
-    at: "20:11:40",
-    actor: "method_design",
-    eventType: "outline.proposed",
-    summary: "提纲 v3 生成，第 3 节文献预算 62 篇",
-    level: "success",
-  },
-  {
-    id: "t8",
-    at: "20:12:02",
-    actor: "system",
-    eventType: "agent.finished",
-    summary: "step-2 完成，step-3 运行中（3/5）",
-    level: "info",
   },
 ];
 
@@ -467,12 +354,7 @@ export const TREE: TreeNode[] = [
           { id: "n3-3", label: "refs.bib", kind: "file", meta: "v1" },
         ],
       },
-      {
-        id: "n4",
-        label: "Notebook",
-        kind: "file",
-        meta: "2 cells",
-      },
+      { id: "n4", label: "Notebook", kind: "file", meta: "3 cells" },
     ],
   },
 ];

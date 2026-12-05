@@ -8,18 +8,19 @@
 - `survey-outline.md`：综述提纲与文献配额分配
 - `ledger.sql`：轨迹账本表结构（P4）
 
-当前内容以根目录 `README.md` 为准。
+当前内容以根目录 `README.md` 为准。全量快照不再入库（打包用 `git archive`）。
 
-`skeleton-snapshot.md`：脚本生成的快照，内含完整目录树与全部文件内容，
-用于一次性审阅或作业提交附件（改代码后重新生成即可，勿手工编辑）。
+## 截图
 
-## 截图（step 3 验收）
+- `frontend-step4.png`：**step 4 验收主图** —— 点「计划审批」后 4 秒的状态：顶栏「事件流已连接 / live 数据」，
+  中栏计划卡片按 WS 事件推进（文献检索已完成、分类归档执行中），右栏 Timeline 实时滚动到 #43。
+- `frontend-step3.png`：step 3 静态版（mock 数据，未接后端），保留作前后对比。
 
-用 Chrome headless 对 `pnpm build` 产物（`vite preview`）实拍的 1680×1000 截图：
+重新生成（前后端都在运行时）：
 
-- `frontend-step3.png`：三栏工作台主视图（左：项目树/文献库/Skills；中：对话 + 5 步计划；右：Artifact）
-- `frontend-step3-notebook.png`：右栏 Notebook Tab（3 个代码单元格占位）
-- `frontend-step3-timeline.png`：右栏 Timeline Tab（8 条事件流，按 level 着色）
+```bash
+node scripts/capture-step4.mjs        # 用 CDP 驱动 headless Chrome，自动点审批并截图到 docs/
+```
 
-重新生成：`pnpm build && pnpm preview --port 5199`，然后
-`chrome --headless=new --window-size=1680,1000 --screenshot=../docs/frontend-step3.png http://127.0.0.1:5199/`。
+脚本会自动启动 `chrome --headless=new --remote-debugging-port=9333`，跑完关闭；
+可用 `APP_URL`、`CDP_PORT`、`OUT_DIR`、`CHROME_PATH` 覆盖默认值。

@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { Badge, CATEGORY_TONE } from "../components/Badge";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Badge, categoryTone } from "../components/Badge";
 import { Icon, type IconName } from "../components/Icon";
-import { PAPERS, PROJECT, SKILLS, TREE } from "../data/mock";
-import type { TreeNode } from "../types";
+import { PROJECT, SKILLS, TREE } from "../data/mock";
+import type { Paper, SearchMeta, TreeNode } from "../types";
 
 const KIND_ICON: Record<TreeNode["kind"], IconName> = {
   project: "book",
@@ -93,8 +93,38 @@ function RailSection({
   );
 }
 
-/** 左栏：项目树 + 文献库（9 条种子）+ Skills 入口。深色 rail，与中/右栏形成层次。 */
-export function LeftPanel() {
+interface LeftPanelProps {
+  papers: Paper[];
+  meta: SearchMeta | null;
+  searching: boolean;
+  live: boolean;
+  onSearch: (keyword: string) => void;
+}
+
+/** 左栏：项目树 + 文献库（数据来自 POST /search，可关键词过滤）+ Skills 入口。 */
+export function LeftPanel({ papers, meta, searching, live, onSearch }: LeftPanelProps) {
+  const [keyword, setKeyword] = useState("");
+
+  const { sourceText, implicitCount, missingDoi } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const paper of papers) {
+      counts.set(paper.source_type, (counts.get(paper.source_type) ?? 0) + 1);
+    }
+    const parts = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => `${name} ${count}`);
+    return {
+      sourceText: parts.join(" · ") || "—",
+      implicitCount: papers.filter((paper) => paper.category === "隐式压缩").length,
+      missingDoi: papers.filter((paper) => !paper.doi).length,
+    };
+  }, [papers]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSearch(keyword.trim());
+  };
+
   return (
     <aside className="panel border-r border-slate-800 bg-panel-left text-slate-200">
       <div className="panel-head shrink-0 border-slate-800">
@@ -125,7 +155,31 @@ export function LeftPanel() {
           </ul>
         </RailSection>
 
-        <RailSection title="文献库" icon="search" count={`${PAPERS.length} 篇`}>
+        <RailSection
+          title="文献库"
+          icon="search"
+          count={meta ? `${papers.length}/${meta.total_matched}` : `${papers.length} 篇`}
+        >
+          <form onSubmit={submit} className="mb-1.5 flex items-center gap-1">
+            <div className="relative min-w-0 flex-1">
+              <Icon name="search" className="pointer-events-none absolute left-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
+              <input
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                placeholder="关键词过滤（回车检索）"
+                className="mono w-full rounded-md border border-slate-700 bg-slate-800/60 py-1 pl-6 pr-1.5 text-[10.5px] text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={searching}
+              className="mono shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-1 text-[10px] text-slate-300 hover:border-slate-600 hover:text-slate-100 disabled:opacity-50"
+              title="POST /search"
+            >
+              {searching ? "…" : "检索"}
+            </button>
+          </form>
+
           <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
@@ -134,14 +188,14 @@ export function LeftPanel() {
               </tr>
             </thead>
             <tbody>
-              {PAPERS.map((paper) => (
+              {papers.map((paper) => (
                 <tr key={paper.id} className="border-t border-slate-800/70 align-top hover:bg-white/[0.04]">
                   <td className="py-1 pr-1.5">
                     <div className="line-clamp-2 text-[11px] leading-[1.35] text-slate-200" title={paper.title}>
                       {paper.title}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5">
-                      <Badge dark dot tone={CATEGORY_TONE[paper.category]} className="shrink-0 !px-1 !py-0">
+                      <Badge dark dot tone={categoryTone(paper.category)} className="shrink-0 !px-1 !py-0">
                         {paper.category}
                       </Badge>
                       <span
@@ -152,13 +206,22 @@ export function LeftPanel() {
                       </span>
                     </div>
                   </td>
-                  <td className="mono py-1 pl-1 text-right text-[10.5px] text-slate-400">{paper.year}</td>
+                  <td className="mono py-1 pl-1 text-right text-[10.5px] text-slate-400">{paper.year ?? "—"}</td>
                 </tr>
               ))}
+              {papers.length === 0 && (
+                <tr>
+                  <td colSpan={2} className="py-3 text-center text-[11px] text-slate-500">
+                    无匹配文献
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+
           <p className="mono mt-1.5 text-[10px] leading-relaxed text-slate-500">
-            来源：期刊会议 5 · 预印本 4；隐式压缩 <span className="text-amber-500/90">0 篇待补</span>
+            来源：{sourceText}；隐式压缩 <span className="text-amber-500/90">{implicitCount} 篇</span>
+            {missingDoi > 0 && <span className="text-amber-500/90"> · DOI 待补 {missingDoi}</span>}
           </p>
         </RailSection>
 
@@ -196,10 +259,10 @@ export function LeftPanel() {
       <div className="shrink-0 border-t border-slate-800 px-3 py-2">
         <div className="mono flex items-center justify-between text-[10px] text-slate-500">
           <span className="flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            MCP 已连接（mock）
+            <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-400"}`} />
+            {live ? "MCP 已连接（mock 工具）" : "mock 兜底数据"}
           </span>
-          <span>step3</span>
+          <span>step4</span>
         </div>
       </div>
     </aside>
