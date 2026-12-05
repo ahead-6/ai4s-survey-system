@@ -1,7 +1,7 @@
 # 骨架快照 / Skeleton Snapshot
 
 > 由脚本从仓库自动生成，用于一次性审阅「目录树 + 各文件完整内容 + README」。
-> 以仓库源文件为准；改动代码后重新生成即可。
+> 以仓库源文件为准；改动代码后重新生成即可。已排除 node_modules / dist / *.db / 锁文件。
 
 ## 1. 目录树
 
@@ -46,20 +46,32 @@ requirement_homework/
 │   │   ├── api/
 │   │   │   └── .gitkeep
 │   │   ├── components/
-│   │   │   └── .gitkeep
+│   │   │   ├── Badge.tsx
+│   │   │   ├── Icon.tsx
+│   │   │   └── Resizer.tsx
+│   │   ├── data/
+│   │   │   └── mock.ts
+│   │   ├── layout/
+│   │   │   ├── TopBar.tsx
+│   │   │   └── WorkspaceLayout.tsx
 │   │   ├── panels/
-│   │   │   └── .gitkeep
+│   │   │   ├── CenterPanel.tsx
+│   │   │   ├── LeftPanel.tsx
+│   │   │   └── RightPanel.tsx
 │   │   ├── stores/
 │   │   │   └── .gitkeep
 │   │   ├── styles/
 │   │   │   └── index.css
-│   │   ├── types/
-│   │   │   └── .gitkeep
 │   │   ├── views/
 │   │   │   └── .gitkeep
-│   │   └── README.md
+│   │   ├── App.tsx
+│   │   ├── README.md
+│   │   ├── main.tsx
+│   │   └── types.ts
 │   ├── Dockerfile
+│   ├── index.html
 │   ├── package.json
+│   ├── pnpm-workspace.yaml
 │   ├── postcss.config.js
 │   ├── tailwind.config.ts
 │   ├── tsconfig.json
@@ -119,26 +131,39 @@ requirement_homework/
 | `backend/db.py` | 395 |
 | `backend/main.py` | 349 |
 | `frontend/Dockerfile` | 13 |
-| `frontend/package.json` | 29 |
+| `frontend/index.html` | 13 |
+| `frontend/package.json` | 28 |
+| `frontend/pnpm-workspace.yaml` | 8 |
 | `frontend/postcss.config.js` | 6 |
-| `frontend/src/README.md` | 10 |
+| `frontend/src/App.tsx` | 11 |
+| `frontend/src/README.md` | 46 |
 | `frontend/src/api/.gitkeep` | 0 |
-| `frontend/src/components/.gitkeep` | 0 |
-| `frontend/src/panels/.gitkeep` | 0 |
+| `frontend/src/components/Badge.tsx` | 59 |
+| `frontend/src/components/Icon.tsx` | 141 |
+| `frontend/src/components/Resizer.tsx` | 72 |
+| `frontend/src/data/mock.ts` | 478 |
+| `frontend/src/layout/TopBar.tsx` | 95 |
+| `frontend/src/layout/WorkspaceLayout.tsx` | 107 |
+| `frontend/src/main.tsx` | 15 |
+| `frontend/src/panels/CenterPanel.tsx` | 284 |
+| `frontend/src/panels/LeftPanel.tsx` | 207 |
+| `frontend/src/panels/RightPanel.tsx` | 219 |
 | `frontend/src/stores/.gitkeep` | 0 |
-| `frontend/src/styles/index.css` | 23 |
-| `frontend/src/types/.gitkeep` | 0 |
+| `frontend/src/styles/index.css` | 77 |
+| `frontend/src/types.ts` | 102 |
 | `frontend/src/views/.gitkeep` | 0 |
-| `frontend/tailwind.config.ts` | 27 |
+| `frontend/tailwind.config.ts` | 43 |
 | `frontend/tsconfig.json` | 24 |
-| `frontend/vite.config.ts` | 25 |
+| `frontend/vite.config.ts` | 21 |
 | `data/seed_papers.json` | 235 |
-| `docs/README.md` | 14 |
+| `docs/README.md` | 25 |
 | `.env.example` | 38 |
 | `.gitignore` | 35 |
-| `README.md` | 340 |
+| `README.md` | 427 |
 | `docker-compose.yml` | 86 |
 | `pyproject.toml` | 51 |
+
+共 63 个文件、87 行目录树。
 
 ## 3. 各文件完整内容
 
@@ -3653,28 +3678,45 @@ EXPOSE 5173
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 ```
 
+### `frontend/index.html`
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>AI4S Survey Workbench · 智能体思维链压缩综述</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+```
+
 ### `frontend/package.json`
 
 ```json
 {
   "name": "ai4s-survey-workbench-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0-step3",
   "type": "module",
-  "description": "WorkBuddy-style three-column workspace for the AI4S survey system (skeleton)",
+  "description": "WorkBuddy-style three-column workspace (static mock, no backend calls)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext .ts,.tsx"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "preact": "^10.22.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/node": "^20.14.10",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -3682,9 +3724,22 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.6",
     "typescript": "^5.5.3",
-    "vite": "^5.3.3"
+    "vite": "^5.4.8"
   }
 }
+```
+
+### `frontend/pnpm-workspace.yaml`
+
+```yaml
+# pnpm 11 起，settings 从 package.json 的 "pnpm" 字段迁移到本文件。
+# esbuild 需要执行安装脚本（否则 vite 会报找不到 esbuild 二进制）。
+# 注意：v11 的键名是 allowBuilds，且必须是「包名 → true」的对象（旧版是 package.json 里的 onlyBuiltDependencies 数组）。
+allowBuilds:
+  esbuild: true
+
+# 关掉「运行脚本前先校验依赖」，避免 CI 里 pnpm run dev 因安装脚本被跳过而中断。
+verifyDepsBeforeRun: false
 ```
 
 ### `frontend/postcss.config.js`
@@ -3698,32 +3753,1803 @@ export default {
 };
 ```
 
+### `frontend/src/App.tsx`
+
+```tsx
+import { WorkspaceLayout } from "./layout/WorkspaceLayout";
+
+/**
+ * 应用入口（step 3）。
+ *
+ * 当前只有「工作台」一个视图，且全部数据来自 `src/data/mock.ts`，
+ * 不发任何网络请求。P4 起在这里挂路由：/workspace、/runs/:id、/library。
+ */
+export default function App() {
+  return <WorkspaceLayout />;
+}
+```
+
 ### `frontend/src/README.md`
 
 ```markdown
-"""前端源码目录（骨架，P1 填充）。
+# 前端源码（step 3：三栏工作台静态布局）
 
-分层：
-- ``views``      页面级视图：Dashboard / Workspace
-- ``panels``     三栏面板：LeftPanel（项目·工作流·文件·技能）/ CenterPanel（对话·计划·进度）/ RightPanel（工具·Artifact·Notebook·Timeline）
-- ``components`` 通用组件：ArtifactCard / PlanGraph / EventStream / CiteKey
-- ``stores``     状态管理（run 事件、计划、产物版本）
-- ``api``        REST + WebSocket 客户端（类型由 backend/app/schemas 对齐）
-- ``types``      与后端共享的 TypeScript 类型定义
-"""
+React 18 + TypeScript + TailwindCSS + Vite。**当前全部数据来自 `data/mock.ts`，不发任何网络请求。**
+
+## 目录
+
+```text
+src/
+├── main.tsx                  # 挂载入口
+├── App.tsx                   # 目前只有工作台一个视图
+├── types.ts                  # 与后端契约对齐的类型（Agent/Paper/PlanStep/Artifact/TimelineEvent）
+├── data/mock.ts              # 唯一 mock 数据源：9 篇种子文献、5 步计划、消息、产物、事件、Skills
+├── components/
+│   ├── Icon.tsx              # 内联 SVG 图标 + StatusIcon（状态→图标/颜色）
+│   ├── Badge.tsx             # 分类/来源/状态标签，含深色 rail 变体
+│   └── Resizer.tsx           # 三栏拖拽分隔条（Pointer Events + 键盘 ←/→）
+├── layout/
+│   ├── TopBar.tsx            # 顶栏：模型下拉 / 计划审批 / 分支恢复 / 布局复位
+│   └── WorkspaceLayout.tsx   # CSS Grid 三栏 + 宽度状态 + localStorage 持久化
+├── panels/
+│   ├── LeftPanel.tsx         # 深色 rail：项目树 / 文献库表格（9 条）/ Skills
+│   ├── CenterPanel.tsx       # 对话区（消息流 + 输入）+ Plan-First 计划卡片
+│   └── RightPanel.tsx        # Artifact / Notebook / Timeline 三个 Tab
+├── styles/index.css          # Tailwind 指令 + 组件类（panel/card/chip/btn/mono）
+├── api/                      # 空：P4 接 REST/WS
+├── stores/                   # 空：P4 接状态管理
+└── views/                    # 空：P4 挂路由
+```
+
+## 布局与交互
+
+- 三栏：`grid-template-columns: 左栏 | 8px | minmax(420px,1fr) | 8px | 右栏`，拖拽只改左右两栏 px，
+  中间列始终吃掉剩余空间；窗口 < 900px 时整体横向滚动而不是压扁中栏。
+- 宽度写入 `localStorage["ai4s.workspace.widths"]`，刷新保持；顶栏「布局复位」或双击分隔条回默认。
+- 键盘可达：分隔条 `role="separator"` + `tabIndex`，←/→ 每次 16px。
+
+## 与后端的对齐点（P4 替换）
+
+| UI 位置 | 现在 | 之后 |
+|---|---|---|
+| 左栏文献库 | `data/mock.ts` 的 `PAPERS`（9 条，来自 `data/seed_papers.json`） | `POST /search` |
+| 中栏计划卡片 | `PLAN_STEPS`（5 步 mock） | `POST /plan` |
+| 中栏消息 | `MESSAGES` + 本地 setTimeout 回执 | WebSocket 事件流 |
+| 右栏 Artifact/Timeline | `ARTIFACTS` / `TIMELINE` | 账本 `artifact.*` / `event.*` |
+
+两篇 ACL/EMNLP 论文（CoT-Valve、TokenSkip）DOI 暂缺，UI 显示「DOI 待补」而不是假 DOI，避免被误抄进终稿。
 ```
 
 ### `frontend/src/api/.gitkeep`
 
 （空占位文件）
 
-### `frontend/src/components/.gitkeep`
+### `frontend/src/components/Badge.tsx`
 
-（空占位文件）
+```tsx
+import type { ReactNode } from "react";
+import type { Category, SourceType } from "../types";
 
-### `frontend/src/panels/.gitkeep`
+export type Tone = "blue" | "violet" | "emerald" | "amber" | "slate" | "rose";
 
-（空占位文件）
+const TONE_LIGHT: Record<Tone, string> = {
+  blue: "bg-blue-50 text-blue-700 ring-blue-200",
+  violet: "bg-violet-50 text-violet-700 ring-violet-200",
+  emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  amber: "bg-amber-50 text-amber-700 ring-amber-200",
+  slate: "bg-slate-100 text-slate-600 ring-slate-200",
+  rose: "bg-rose-50 text-rose-700 ring-rose-200",
+};
+
+const TONE_DARK = "bg-white/[0.07] text-slate-200 ring-white/10";
+
+const DOT: Record<Tone, string> = {
+  blue: "bg-blue-400",
+  violet: "bg-violet-400",
+  emerald: "bg-emerald-400",
+  amber: "bg-amber-400",
+  slate: "bg-slate-400",
+  rose: "bg-rose-400",
+};
+
+export const CATEGORY_TONE: Record<Category, Tone> = {
+  显式压缩: "blue",
+  隐式压缩: "violet",
+  智能体场景特化: "amber",
+  评估基准: "emerald",
+};
+
+export const SOURCE_TONE: Record<SourceType, Tone> = {
+  期刊会议: "blue",
+  预印本: "violet",
+  综述: "emerald",
+  中文核心: "amber",
+  标准: "slate",
+  白皮书: "slate",
+  专著: "rose",
+};
+
+interface BadgeProps {
+  tone?: Tone;
+  /** 深色左栏用 true：半透明底 + 彩色圆点，避免亮色块刺眼 */
+  dark?: boolean;
+  dot?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+
+export function Badge({ tone = "slate", dark = false, dot = false, className = "", children }: BadgeProps) {
+  return (
+    <span className={`chip ${dark ? TONE_DARK : TONE_LIGHT[tone]} ${className}`}>
+      {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />}
+      {children}
+    </span>
+  );
+}
+```
+
+### `frontend/src/components/Icon.tsx`
+
+```tsx
+import type { ReactNode } from "react";
+
+/** 内联 SVG 图标集（无外部字体/图标包依赖，离线可用）。 */
+export type IconName =
+  | "check"
+  | "spinner"
+  | "circle"
+  | "alert"
+  | "shield"
+  | "send"
+  | "chevron"
+  | "folder"
+  | "file"
+  | "workflow"
+  | "book"
+  | "sparkles"
+  | "search"
+  | "code"
+  | "branch"
+  | "play"
+  | "layers"
+  | "plus"
+  | "clock";
+
+const PATHS: Record<IconName, ReactNode> = {
+  check: <path d="M20 6 9 17l-5-5" />,
+  spinner: <path d="M21 12a9 9 0 1 1-6.2-8.56" />,
+  circle: <circle cx="12" cy="12" r="8" />,
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </>
+  ),
+  shield: <path d="M12 3.5 19 6v5.5c0 4.3-3 7.4-7 9-4-1.6-7-4.7-7-9V6l7-2.5Z" />,
+  send: (
+    <>
+      <path d="M22 2 11 13" />
+      <path d="M22 2l-7 20-4-9-9-4 20-7Z" />
+    </>
+  ),
+  chevron: <path d="m6 9 6 6 6-6" />,
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
+  file: (
+    <>
+      <path d="M14 3v5h5" />
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2Z" />
+    </>
+  ),
+  workflow: (
+    <>
+      <rect x="3" y="4" width="6" height="5" rx="1.5" />
+      <rect x="15" y="15" width="6" height="5" rx="1.5" />
+      <path d="M6 9v4a2 2 0 0 0 2 2h7" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2V5Z" />
+      <path d="M8 3v18" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M12 4l1.7 4.3L18 10l-4.3 1.7L12 16l-1.7-4.3L6 10l4.3-1.7L12 4Z" />
+      <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.6-3.6" />
+    </>
+  ),
+  code: <path d="m9 8-4 4 4 4M15 8l4 4-4 4" />,
+  branch: (
+    <>
+      <circle cx="6.5" cy="6" r="2.5" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="8" r="2.5" />
+      <path d="M6.5 8.5v7M17.5 10.5c0 3.5-5 3.5-8.5 5" />
+    </>
+  ),
+  play: <path d="m8 5 11 7-11 7V5Z" />,
+  layers: (
+    <>
+      <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+      <path d="m3 13 9 5 9-5" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+};
+
+interface IconProps {
+  name: IconName;
+  className?: string;
+}
+
+export function Icon({ name, className = "h-4 w-4" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}
+
+/** 状态图标：把 PlanStep/EventLevel 映射到「图标 + 颜色 + 文案」。 */
+export function StatusIcon({ status, className = "h-4 w-4" }: { status: string; className?: string }) {
+  switch (status) {
+    case "done":
+    case "success":
+      return <Icon name="check" className={`${className} text-emerald-600`} />;
+    case "running":
+      return <Icon name="spinner" className={`${className} animate-spin text-blue-600`} />;
+    case "failed":
+    case "error":
+      return <Icon name="alert" className={`${className} text-rose-600`} />;
+    case "blocked":
+    case "warn":
+      return <Icon name="shield" className={`${className} text-amber-600`} />;
+    default:
+      return <Icon name="circle" className={`${className} text-slate-300`} />;
+  }
+}
+```
+
+### `frontend/src/components/Resizer.tsx`
+
+```tsx
+import { useRef, useState } from "react";
+
+interface ResizerProps {
+  /** 拖拽增量（px），正值 = 向右 */
+  onResize: (deltaX: number) => void;
+  /** 无障碍名称，如「调整左栏宽度」 */
+  label: string;
+  /** 双击复位 */
+  onReset?: () => void;
+}
+
+/**
+ * 三栏之间的拖拽分隔条。
+ *
+ * 用 Pointer Events + `setPointerCapture`：鼠标拖出 8px 热区也不会丢事件，
+ * 触屏/触控板同样可用；键盘 ←/→ 每次微调 16px，便于无鼠标验收。
+ */
+export function Resizer({ onResize, label, onReset }: ResizerProps) {
+  const lastX = useRef(0);
+  const [active, setActive] = useState(false);
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      tabIndex={0}
+      title={`${label}（拖拽调整，双击复位，←/→ 微调）`}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        lastX.current = event.clientX;
+        setActive(true);
+      }}
+      onPointerMove={(event) => {
+        if (!active) return;
+        const delta = event.clientX - lastX.current;
+        if (delta === 0) return;
+        lastX.current = event.clientX;
+        onResize(delta);
+      }}
+      onPointerUp={(event) => {
+        setActive(false);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      }}
+      onPointerCancel={() => setActive(false)}
+      onDoubleClick={() => onReset?.()}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          onResize(-16);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          onResize(16);
+        }
+      }}
+      className={[
+        "group relative flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+        active ? "bg-blue-100" : "bg-transparent hover:bg-slate-200/70",
+      ].join(" ")}
+    >
+      <span
+        className={[
+          "h-10 w-px rounded-full transition-all",
+          active ? "bg-blue-500" : "bg-slate-300 group-hover:bg-slate-400",
+        ].join(" ")}
+      />
+    </div>
+  );
+}
+```
+
+### `frontend/src/data/mock.ts`
+
+```typescript
+/**
+ * 静态 mock 数据（step 3）。
+ *
+ * 文献 9 条来自 `data/seed_papers.json`（从 PDF 抽取的真实元数据），
+ * 未编造标题/作者/年份；两篇 ACL/EMNLP 论文的 DOI 暂缺，`doi` 留空由 UI 显示「DOI 待补」，
+ * 不使用假 DOI，避免后续被误抄进综述参考文献表。
+ *
+ * TODO(step 4): 换成 `POST /search` 与 `GET /agents` 的真实响应；
+ * TODO(step 5): 计划/Artifact/Timeline 换成账本事件流（WebSocket）。
+ */
+
+import type {
+  Agent,
+  Artifact,
+  ChatMessage,
+  Paper,
+  PlanStep,
+  Skill,
+  TimelineEvent,
+  TreeNode,
+} from "../types";
+
+export const PROJECT = {
+  id: "proj-cot-compression",
+  name: "智能体思维链压缩综述",
+  branch: "plan/v1",
+  runId: "run-20261205-01",
+  owner: "本地工作区",
+} as const;
+
+export const MODELS = [
+  { id: "deepseek-chat", label: "DeepSeek-Chat", note: "默认" },
+  { id: "deepseek-reasoner", label: "DeepSeek-Reasoner", note: "长思考" },
+  { id: "gpt-4o", label: "GPT-4o", note: "多模态" },
+  { id: "qwen-max", label: "Qwen-Max", note: "中文" },
+] as const;
+
+export type ModelId = (typeof MODELS)[number]["id"];
+
+/** 与后端 `GET /agents` 同构（step 2 实测返回） */
+export const AGENTS: Agent[] = [
+  {
+    name: "planning_master",
+    type: "master",
+    status: "core",
+    description: "将自然语言研究请求转化为带依赖关系的执行计划，并调度 5 个子智能体协同完成综述。",
+  },
+  {
+    name: "literature_search",
+    type: "sub",
+    status: "core",
+    description: "构造检索式，跨源检索并筛选文献，输出满足 200 篇与来源配额的候选集合。",
+  },
+  {
+    name: "method_design",
+    type: "sub",
+    status: "core",
+    description: "从筛选后的文献中归纳分类学、生成三级提纲与章节文献预算，并输出方法对比矩阵。",
+  },
+  {
+    name: "data_analysis",
+    type: "sub",
+    status: "placeholder",
+    description: "统计文献来源与年份分布、聚类主题、生成综述所需图表（占位，P5 实现）。",
+  },
+  {
+    name: "survey_writing",
+    type: "sub",
+    status: "core",
+    description: "按提纲分节撰写综述，逐段绑定引用证据，消费校验报告完成修订并导出终稿。",
+  },
+  {
+    name: "citation_validation",
+    type: "sub",
+    status: "core",
+    description: "校验每条引用的真实性与格式一致性，并判定论断是否被原文支持，输出可执行的修订报告。",
+  },
+];
+
+export const AGENT_LABELS: Record<string, string> = {
+  planning_master: "规划主智能体",
+  literature_search: "文献检索智能体",
+  method_design: "方法设计智能体",
+  data_analysis: "数据分析智能体",
+  survey_writing: "综述写作智能体",
+  citation_validation: "引用校验智能体",
+};
+
+export const PAPERS: Paper[] = [
+  {
+    id: "P0001",
+    refNo: 1,
+    title: "Making Slow Thinking Faster: Compressing LLM Chain-of-Thought via Step Entropy",
+    authors: ["Zeju Li", "Jianyuan Zhong", "Ziyang Zheng", "Xiangyu Wen", "Zhijian Xu", "Yingying Cheng", "Fan Zhang", "Qiang Xu"],
+    year: 2026,
+    doi: "10.48550/arXiv.2508.03346",
+    sourceType: "期刊会议",
+    venue: "ICLR 2026",
+    category: "显式压缩",
+    abstract: "LLMs using CoT prompting excel at complex reasoning but generate verbose thought processes with considerable redundancy.",
+  },
+  {
+    id: "P0002",
+    refNo: 2,
+    title: "CoT-Valve: Length-Compressible Chain-of-Thought Tuning",
+    authors: ["Xinyin Ma", "Guangnian Wan", "Runpeng Yu", "Gongfan Fang", "Xinchao Wang"],
+    year: 2025,
+    doi: "",
+    sourceType: "期刊会议",
+    venue: "ACL 2025",
+    category: "显式压缩",
+    abstract: "Reasoning paths compress easily on easy tasks but struggle on hard ones; we explore length-controllable tuning.",
+  },
+  {
+    id: "P0003",
+    refNo: 3,
+    title: "L1: Controlling How Long A Reasoning Model Thinks With Reinforcement Learning",
+    authors: ["Pranjal Aggarwal", "Sean Welleck"],
+    year: 2025,
+    doi: "10.48550/arXiv.2503.04697",
+    sourceType: "期刊会议",
+    venue: "COLM 2025",
+    category: "显式压缩",
+    abstract: "Reasoning LMs improve at test time by thinking longer, but the length is not controllable; we make it a learned budget.",
+  },
+  {
+    id: "P0004",
+    refNo: 4,
+    title: "SmartThinker: Progressive Chain-of-Thought Length Calibration for Efficient Large Language Model Reasoning",
+    authors: ["Chenzhi Hu", "Qinzhe Hu", "Yuhang Xu", "Junyi Chen", "Ruijie Wang", "Shengzhong Liu", "Jianxin Li", "Fan Wu", "Guihai Chen"],
+    year: 2026,
+    doi: "10.48550/arXiv.2603.08000",
+    sourceType: "预印本",
+    venue: "arXiv",
+    category: "显式压缩",
+    abstract: "Progressive length calibration via GRPO to curb redundancy and overthinking in large reasoning models.",
+  },
+  {
+    id: "P0005",
+    refNo: 5,
+    title: "Think Less, Locally: Local Preference Learning for Reasoning Compression",
+    authors: ["Muyao Yuan", "Liyan Xu", "Weizhan Zhang", "Muyan Jiao", "Jiangnan Li", "Jinchao Zhang", "Jie Zhou"],
+    year: 2026,
+    doi: "10.48550/arXiv.2611.04814",
+    sourceType: "预印本",
+    venue: "arXiv",
+    category: "显式压缩",
+    abstract: "Local preference learning compresses reasoning trajectories that keep deliberating after sufficient information.",
+  },
+  {
+    id: "P0006",
+    refNo: 6,
+    title: "ThinkPrune: Pruning Long Chain-of-Thought of LLMs via Reinforcement Learning",
+    authors: ["Bairu Hou", "Yang Zhang", "Jiabao Ji", "Yujian Liu", "Kaizhi Qian", "Jacob Andreas", "Shiyu Chang"],
+    year: 2025,
+    doi: "10.48550/arXiv.2504.01296",
+    sourceType: "预印本",
+    venue: "arXiv (under review)",
+    category: "显式压缩",
+    abstract: "A simple RL recipe for pruning thinking length instead of forcing early exit.",
+  },
+  {
+    id: "P0007",
+    refNo: 7,
+    title: "TokenSkip: Controllable Chain-of-Thought Compression in LLMs",
+    authors: ["Heming Xia", "Chak Tou Leong", "Wenjie Wang", "Yongqi Li", "Wenjie Li"],
+    year: 2025,
+    doi: "",
+    sourceType: "期刊会议",
+    venue: "EMNLP 2025",
+    category: "显式压缩",
+    abstract: "Token-level skipping with a controllable compression ratio, backed by importance heuristics.",
+  },
+  {
+    id: "P0008",
+    refNo: 8,
+    title: "When More Is Less: Understanding Chain-of-Thought Length in LLMs",
+    authors: ["Yuyang Wu", "Yifei Wang", "Ziyu Ye", "Tianqi Du", "Stefanie Jegelka", "Yisen Wang"],
+    year: 2026,
+    doi: "",
+    sourceType: "期刊会议",
+    venue: "ICLR 2026",
+    category: "评估基准",
+    abstract: "Longer is not always better: length and accuracy show a task-dependent turning point.",
+  },
+  {
+    id: "P0009",
+    refNo: 9,
+    title: "When to Forget: Risk-Controlled Context Adaptation for Long-Horizon Agents",
+    authors: ["Chenle Chen", "Yangbo Wei", "Zhijie Zheng", "Zhenyu Su", "Qifan Wang", "Junhong Qian", "Chao Yao", "Chen Wu", "Lei He"],
+    year: 2026,
+    doi: "10.48550/arXiv.2610.22897",
+    sourceType: "预印本",
+    venue: "arXiv",
+    category: "智能体场景特化",
+    abstract: "Deciding when to retain, compress or remove history blocks under risk control for long-horizon agents.",
+  },
+];
+
+export const PLAN_STEPS: PlanStep[] = [
+  {
+    stepId: "step-1",
+    agentName: "literature_search",
+    title: "文献检索",
+    description: "围绕「智能体思维链压缩」构造布尔检索式，跨源检索并筛选，目标 ≥200 篇且来源配额达标。",
+    status: "done",
+    dependsOn: [],
+    durationMs: 42_000,
+    artifactKind: "search.records",
+  },
+  {
+    stepId: "step-2",
+    agentName: "data_analysis",
+    title: "分类归档",
+    description: "按来源类型与分类学（显式压缩/隐式压缩/智能体场景特化/评估基准）归档，输出分类统计。",
+    status: "done",
+    dependsOn: ["step-1"],
+    durationMs: 11_000,
+    artifactKind: "stats.tables",
+  },
+  {
+    stepId: "step-3",
+    agentName: "method_design",
+    title: "提纲设计",
+    description: "生成三级提纲与每节文献预算，输出方法对比矩阵与论证结构草案。",
+    status: "running",
+    dependsOn: ["step-2"],
+    artifactKind: "outline",
+  },
+  {
+    stepId: "step-4",
+    agentName: "survey_writing",
+    title: "分节写作",
+    description: "按提纲逐节撰写正文，每段绑定 [n] 引用，正文 ≥5 页。",
+    status: "pending",
+    dependsOn: ["step-3"],
+    artifactKind: "survey.draft",
+  },
+  {
+    stepId: "step-5",
+    agentName: "citation_validation",
+    title: "引用校验",
+    description: "校验 [ID] 是否存在、DOI 是否重复、IEEE 格式是否统一，产出修订报告。",
+    status: "pending",
+    dependsOn: ["step-4"],
+    artifactKind: "validation.report",
+  },
+];
+
+export const MESSAGES: ChatMessage[] = [
+  {
+    id: "m1",
+    role: "user",
+    content: "帮我写一篇「智能体思维链压缩」方向的综述，不少于 5 页、200 篇参考文献。先出计划和提纲，我看过再继续。",
+    at: "20:02",
+  },
+  {
+    id: "m2",
+    role: "agent",
+    agentName: "planning_master",
+    content:
+      "已生成 5 步计划（v1），等待审批。种子文献 9 篇已入库：显式压缩 7 / 评估基准 1 / 智能体场景特化 1，隐式压缩 0 篇 —— 这类需要用隐空间推理（如 Coconut 路线）定向补检，否则分类学有一类是空的。",
+    at: "20:02",
+  },
+  {
+    id: "m3",
+    role: "system",
+    content: "计划 v1 已提交审批 · 审批人：本地工作区",
+    at: "20:03",
+  },
+  {
+    id: "m4",
+    role: "agent",
+    agentName: "literature_search",
+    content:
+      "种子集去重后 9 条，命中 7 条与「压缩」相关的记录；已写入 search.records（v1）。ACL/EMNLP 两篇暂无 DOI，已标记待补。",
+    at: "20:05",
+  },
+  {
+    id: "m5",
+    role: "agent",
+    agentName: "method_design",
+    content:
+      "正在生成三级提纲：摘要 / 1 引言 / 2 理论基础 / 3 相关工作 / 4 关键技术 / 5 挑战与趋势 / 6 结论。第 3 节拟按「压缩对象」再分四小节，文献预算 62 篇。",
+    at: "20:11",
+  },
+];
+
+export const ARTIFACTS: Artifact[] = [
+  {
+    id: "a1",
+    kind: "outline",
+    title: "综述提纲 outline.md",
+    version: 3,
+    agentName: "method_design",
+    updatedAt: "20:11",
+    size: "3.2 KB",
+    status: "review",
+  },
+  {
+    id: "a2",
+    kind: "search.records",
+    title: "候选文献 search.records.json",
+    version: 1,
+    agentName: "literature_search",
+    updatedAt: "20:05",
+    size: "18.4 KB",
+    status: "draft",
+  },
+  {
+    id: "a3",
+    kind: "stats.tables",
+    title: "来源分布 stats.tables.md",
+    version: 1,
+    agentName: "data_analysis",
+    updatedAt: "20:06",
+    size: "1.1 KB",
+    status: "draft",
+  },
+  {
+    id: "a4",
+    kind: "refs.bib",
+    title: "参考文献 refs.bib",
+    version: 1,
+    agentName: "literature_search",
+    updatedAt: "20:05",
+    size: "6.7 KB",
+    status: "draft",
+  },
+];
+
+export const TIMELINE: TimelineEvent[] = [
+  {
+    id: "t1",
+    at: "20:02:11",
+    actor: "planning_master",
+    eventType: "plan.created",
+    summary: "生成 5 步计划 v1（DAG 校验通过）",
+    level: "success",
+  },
+  {
+    id: "t2",
+    at: "20:02:12",
+    actor: "human",
+    eventType: "human.approved",
+    summary: "计划 v1 审批通过（本地工作区）",
+    level: "info",
+  },
+  {
+    id: "t3",
+    at: "20:02:13",
+    actor: "planning_master",
+    eventType: "plan.step.scheduled",
+    summary: "step-1 → literature_search 派发",
+    level: "info",
+  },
+  {
+    id: "t4",
+    at: "20:05:02",
+    actor: "literature_search",
+    eventType: "tool.called",
+    summary: "academic_search(seed_dois=9, keywords=压缩) → 7 命中",
+    level: "info",
+  },
+  {
+    id: "t5",
+    at: "20:05:03",
+    actor: "literature_search",
+    eventType: "artifact.created",
+    summary: "search.records v1（9 条，2 条 DOI 待补）",
+    level: "warn",
+  },
+  {
+    id: "t6",
+    at: "20:06:20",
+    actor: "data_analysis",
+    eventType: "stats.computed",
+    summary: "来源分布：期刊会议 5 / 预印本 4；隐式压缩 0 篇",
+    level: "warn",
+  },
+  {
+    id: "t7",
+    at: "20:11:40",
+    actor: "method_design",
+    eventType: "outline.proposed",
+    summary: "提纲 v3 生成，第 3 节文献预算 62 篇",
+    level: "success",
+  },
+  {
+    id: "t8",
+    at: "20:12:02",
+    actor: "system",
+    eventType: "agent.finished",
+    summary: "step-2 完成，step-3 运行中（3/5）",
+    level: "info",
+  },
+];
+
+export const SKILLS: Skill[] = [
+  {
+    id: "s1",
+    name: "academic-search",
+    provider: "MCP · OpenAlex/S2/Crossref/arXiv",
+    description: "多源检索、去重、引文滚雪球",
+    toolCount: 3,
+    enabled: true,
+  },
+  {
+    id: "s2",
+    name: "pdf-parse",
+    provider: "MCP · PyMuPDF",
+    description: "章节树、参考文献抽取、引文定位",
+    toolCount: 3,
+    enabled: true,
+  },
+  {
+    id: "s3",
+    name: "reference-manager",
+    provider: "MCP · SQLite",
+    description: "citekey、BibTeX/RIS、配额核算",
+    toolCount: 2,
+    enabled: true,
+  },
+  {
+    id: "s4",
+    name: "data-visualization",
+    provider: "MCP · 未注册",
+    description: "文献计量图表（P5 实现）",
+    toolCount: 0,
+    enabled: false,
+  },
+];
+
+export const TREE: TreeNode[] = [
+  {
+    id: "n0",
+    label: "智能体思维链压缩综述",
+    kind: "project",
+    meta: "9 篇 · 1 运行中",
+    children: [
+      {
+        id: "n1",
+        label: "工作流",
+        kind: "folder",
+        children: [
+          { id: "n1-1", label: "plan-first v1", kind: "workflow", meta: "3/5" },
+          { id: "n1-2", label: "plan-first v0", kind: "workflow", meta: "已归档" },
+        ],
+      },
+      {
+        id: "n2",
+        label: "文献库",
+        kind: "library",
+        meta: "9",
+        children: [
+          { id: "n2-1", label: "种子文献（9）", kind: "file", meta: "PDF" },
+          { id: "n2-2", label: "待补 DOI（2）", kind: "file", meta: "TODO" },
+        ],
+      },
+      {
+        id: "n3",
+        label: "产物",
+        kind: "folder",
+        children: [
+          { id: "n3-1", label: "outline.md", kind: "file", meta: "v3" },
+          { id: "n3-2", label: "search.records.json", kind: "file", meta: "v1" },
+          { id: "n3-3", label: "refs.bib", kind: "file", meta: "v1" },
+        ],
+      },
+      {
+        id: "n4",
+        label: "Notebook",
+        kind: "file",
+        meta: "2 cells",
+      },
+    ],
+  },
+];
+```
+
+### `frontend/src/layout/TopBar.tsx`
+
+```tsx
+import { Icon } from "../components/Icon";
+import { MODELS, PROJECT, type ModelId } from "../data/mock";
+
+interface TopBarProps {
+  model: ModelId;
+  onModelChange: (model: ModelId) => void;
+  approvalPending: boolean;
+  onApprove: () => void;
+  onRestoreBranch: () => void;
+  onResetLayout: () => void;
+}
+
+/** 顶部栏：项目标识 + 模型选择 + 计划审批 + 分支恢复。全部为本地交互，不请求后端。 */
+export function TopBar({ model, onModelChange, approvalPending, onApprove, onRestoreBranch, onResetLayout }: TopBarProps) {
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 bg-rail-900 px-4 text-slate-100">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-900/40">
+          <Icon name="sparkles" className="h-4 w-4 text-white" />
+        </span>
+        <div className="leading-tight">
+          <div className="text-[13px] font-semibold tracking-tight">AI4S Workbench</div>
+          <div className="mono text-[10px] text-slate-500">survey · plan-first</div>
+        </div>
+      </div>
+
+      <span className="mx-1 h-6 w-px bg-slate-800" />
+
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-[13px] font-medium text-slate-200">{PROJECT.name}</span>
+        <span className="chip bg-slate-800/80 text-slate-300 ring-slate-700">
+          <Icon name="branch" className="h-3 w-3" />
+          {PROJECT.branch}
+        </span>
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onResetLayout}
+          className="mono hidden items-center gap-1 rounded-md px-2 py-1 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-slate-200 md:inline-flex"
+          title="恢复三栏默认宽度"
+        >
+          <Icon name="layers" className="h-3 w-3" />
+          布局复位
+        </button>
+
+        <span className="mono flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-400">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+          mock 数据
+        </span>
+
+        <label className="relative flex items-center">
+          <span className="sr-only">选择模型</span>
+          <select
+            value={model}
+            onChange={(event) => onModelChange(event.target.value as ModelId)}
+            className="appearance-none rounded-lg border border-slate-700 bg-slate-800 py-1.5 pl-2.5 pr-7 text-xs text-slate-200 hover:border-slate-600 focus:border-blue-500 focus:outline-none"
+          >
+            {MODELS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label} · {item.note}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevron" className="pointer-events-none absolute right-2 h-3 w-3 text-slate-400" />
+        </label>
+
+        <button
+          type="button"
+          onClick={onApprove}
+          disabled={!approvalPending}
+          className={[
+            "btn",
+            approvalPending
+              ? "bg-blue-600 text-white hover:bg-blue-500"
+              : "cursor-default border border-slate-700 bg-slate-800 text-slate-400",
+          ].join(" ")}
+          title="审批当前执行计划（Plan-First 闸门）"
+        >
+          <Icon name={approvalPending ? "check" : "shield"} className="h-3.5 w-3.5" />
+          {approvalPending ? "计划审批" : "已审批"}
+          {approvalPending && (
+            <span className="ml-0.5 rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-900">1</span>
+          )}
+        </button>
+
+        <button type="button" onClick={onRestoreBranch} className="btn btn-dark" title="从历史分支恢复工作区（mock）">
+          <Icon name="branch" className="h-3.5 w-3.5" />
+          分支恢复
+        </button>
+      </div>
+    </header>
+  );
+}
+```
+
+### `frontend/src/layout/WorkspaceLayout.tsx`
+
+```tsx
+import { useCallback, useEffect, useState } from "react";
+import { Resizer } from "../components/Resizer";
+import { CenterPanel } from "../panels/CenterPanel";
+import { LeftPanel } from "../panels/LeftPanel";
+import { RightPanel } from "../panels/RightPanel";
+import type { ModelId } from "../data/mock";
+import { TopBar } from "./TopBar";
+
+const DEFAULT_LEFT = 300;
+const DEFAULT_RIGHT = 404;
+const LEFT_RANGE = [248, 460] as const;
+const RIGHT_RANGE = [320, 560] as const;
+const MIN_CENTER = 420;
+const STORAGE_KEY = "ai4s.workspace.widths";
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+function readWidths(): { left: number; right: number } {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { left?: number; right?: number };
+      return {
+        left: clamp(Number(parsed.left) || DEFAULT_LEFT, LEFT_RANGE[0], LEFT_RANGE[1]),
+        right: clamp(Number(parsed.right) || DEFAULT_RIGHT, RIGHT_RANGE[0], RIGHT_RANGE[1]),
+      };
+    }
+  } catch {
+    /* localStorage 不可用（隐私模式）时静默降级为默认宽度 */
+  }
+  return { left: DEFAULT_LEFT, right: DEFAULT_RIGHT };
+}
+
+/**
+ * 三栏工作台骨架。
+ *
+ * 宽度用 CSS Grid 内联列宽控制：`左栏 固定 | 手柄 8px | 中栏 1fr | 手柄 8px | 右栏 固定`。
+ * 拖拽只改左右两栏的 px 值，中栏始终吃掉剩余空间，因此窗口缩放时不会挤压内容。
+ * 宽度写入 localStorage，刷新后保持；顶部「布局复位」或双击手柄回默认。
+ */
+export function WorkspaceLayout() {
+  const [{ left, right }, setWidths] = useState(readWidths);
+  const [model, setModel] = useState<ModelId>("deepseek-chat");
+  const [approvalPending, setApprovalPending] = useState(true);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ left, right }));
+    } catch {
+      /* 忽略配额/隐私模式错误 */
+    }
+  }, [left, right]);
+
+  useEffect(() => {
+    const onWindowResize = () => {
+      const total = window.innerWidth;
+      setWidths((prev) => ({
+        left: clamp(prev.left, LEFT_RANGE[0], Math.min(LEFT_RANGE[1], total - MIN_CENTER - RIGHT_RANGE[0])),
+        right: clamp(prev.right, RIGHT_RANGE[0], Math.min(RIGHT_RANGE[1], total - MIN_CENTER - LEFT_RANGE[0])),
+      }));
+    };
+    window.addEventListener("resize", onWindowResize);
+    return () => window.removeEventListener("resize", onWindowResize);
+  }, []);
+
+  const resizeLeft = useCallback((delta: number) => {
+    setWidths((prev) => ({ ...prev, left: clamp(prev.left + delta, LEFT_RANGE[0], LEFT_RANGE[1]) }));
+  }, []);
+
+  const resizeRight = useCallback((delta: number) => {
+    setWidths((prev) => ({ ...prev, right: clamp(prev.right - delta, RIGHT_RANGE[0], RIGHT_RANGE[1]) }));
+  }, []);
+
+  const resetLayout = useCallback(() => setWidths({ left: DEFAULT_LEFT, right: DEFAULT_RIGHT }), []);
+
+  // step 3 的全部交互都是本地状态：审批按钮只切换显示，不调用 /plan 或账本接口。
+  const handleApprove = useCallback(() => setApprovalPending(false), []);
+  const handleRestoreBranch = useCallback(() => {
+    window.alert("分支恢复（mock）：P4 接入后将从账本重放 plan/v1 的 8 条事件，重建成当前工作区状态。");
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col bg-slate-100">
+      <TopBar
+        model={model}
+        onModelChange={setModel}
+        approvalPending={approvalPending}
+        onApprove={handleApprove}
+        onRestoreBranch={handleRestoreBranch}
+        onResetLayout={resetLayout}
+      />
+
+      <div className="min-h-0 flex-1 overflow-x-auto">
+        <div
+          className="grid h-full min-w-[900px]"
+          style={{ gridTemplateColumns: `${left}px 8px minmax(${MIN_CENTER}px, 1fr) 8px ${right}px` }}
+        >
+          <LeftPanel />
+          <Resizer label="调整左栏宽度" onResize={resizeLeft} onReset={resetLayout} />
+          <CenterPanel model={model} />
+          <Resizer label="调整右栏宽度" onResize={resizeRight} onReset={resetLayout} />
+          <RightPanel />
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+### `frontend/src/main.tsx`
+
+```tsx
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./styles/index.css";
+
+const container = document.getElementById("root");
+if (!container) {
+  throw new Error("#root 未找到，检查 index.html");
+}
+
+createRoot(container).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+```
+
+### `frontend/src/panels/CenterPanel.tsx`
+
+```tsx
+import { useMemo, useRef, useState } from "react";
+import { Badge } from "../components/Badge";
+import { Icon, StatusIcon } from "../components/Icon";
+import { AGENT_LABELS, MESSAGES, MODELS, PLAN_STEPS, PROJECT, type ModelId } from "../data/mock";
+import type { ChatMessage, PlanStep, StepStatus } from "../types";
+
+const AGENT_TONE: Record<string, string> = {
+  planning_master: "bg-indigo-500",
+  literature_search: "bg-blue-500",
+  method_design: "bg-emerald-500",
+  data_analysis: "bg-slate-400",
+  survey_writing: "bg-amber-500",
+  citation_validation: "bg-rose-500",
+};
+
+const STATUS_TEXT: Record<StepStatus, string> = {
+  done: "完成",
+  running: "执行中",
+  pending: "等待",
+  failed: "失败",
+  blocked: "阻塞",
+};
+
+const STATUS_TONE: Record<StepStatus, string> = {
+  done: "text-emerald-600",
+  running: "text-blue-600",
+  pending: "text-slate-400",
+  failed: "text-rose-600",
+  blocked: "text-amber-600",
+};
+
+const QUICK_PROMPTS = ["补检隐式压缩文献", "把提纲第 3 节拆细", "先出一版 500 字摘要"];
+
+function formatDuration(ms?: number): string {
+  if (!ms) return "";
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = Math.round((ms % 60_000) / 1000);
+  return `${minutes}m${seconds.toString().padStart(2, "0")}s`;
+}
+
+function MessageBubble({ message }: { message: ChatMessage }) {
+  if (message.role === "system") {
+    return (
+      <div className="flex justify-center">
+        <span className="mono flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] text-slate-500">
+          <Icon name="shield" className="h-3 w-3 text-slate-400" />
+          {message.content}
+        </span>
+      </div>
+    );
+  }
+
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] animate-fade-up rounded-2xl rounded-br-sm bg-blue-600 px-3.5 py-2 text-[12.5px] leading-relaxed text-white shadow-sm">
+          {message.content}
+          <div className="mono mt-1 text-right text-[10px] text-blue-200">{message.at}</div>
+        </div>
+      </div>
+    );
+  }
+
+  const agent = message.agentName ?? "planning_master";
+  return (
+    <div className="flex gap-2 animate-fade-up">
+      <span
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${
+          AGENT_TONE[agent] ?? "bg-slate-400"
+        }`}
+        title={agent}
+      >
+        {(AGENT_LABELS[agent] ?? agent).slice(0, 1)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[12px] font-semibold text-slate-800">{AGENT_LABELS[agent] ?? agent}</span>
+          <span className="mono text-[10px] text-slate-400">{agent}</span>
+          <span className="mono ml-auto text-[10px] text-slate-400">{message.at}</span>
+        </div>
+        <div className="mt-1 whitespace-pre-wrap rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] leading-relaxed text-slate-700 shadow-card">
+          {message.content}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlanCard({ step, index }: { step: PlanStep; index: number }) {
+  const isActive = step.status === "running";
+
+  return (
+    <div
+      className={`card flex gap-2.5 p-2.5 ${isActive ? "border-blue-300 ring-1 ring-blue-100" : ""} ${
+        step.status === "pending" ? "opacity-80" : ""
+      }`}
+    >
+      <div className="mono w-5 shrink-0 pt-0.5 text-[11px] font-semibold text-slate-400">
+        {String(index + 1).padStart(2, "0")}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <StatusIcon status={step.status} className="h-3.5 w-3.5 shrink-0" />
+          <span className="text-[12.5px] font-semibold text-slate-800">{step.title}</span>
+          <span className="mono truncate text-[10px] text-slate-400">{step.agentName}</span>
+          <span className={`mono ml-auto shrink-0 text-[10px] font-medium ${STATUS_TONE[step.status]}`}>
+            {STATUS_TEXT[step.status]}
+            {step.durationMs ? ` · ${formatDuration(step.durationMs)}` : ""}
+          </span>
+        </div>
+
+        <p className="mt-1 text-[11.5px] leading-relaxed text-slate-600">{step.description}</p>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="chip bg-slate-50 text-slate-600 ring-slate-200">
+            <Icon name="layers" className="h-2.5 w-2.5" />
+            {step.artifactKind}
+          </span>
+          {step.dependsOn.length > 0 ? (
+            <span className="mono text-[10px] text-slate-400">依赖 {step.dependsOn.join(", ")}</span>
+          ) : (
+            <span className="mono text-[10px] text-slate-400">无依赖</span>
+          )}
+          <span className="mono ml-auto text-[10px] text-slate-400">{step.stepId}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface CenterPanelProps {
+  model: ModelId;
+}
+
+/** 中栏：上方对话区（消息流 + 输入框），下方 Plan-First 执行计划卡片列表。 */
+export function CenterPanel({ model }: CenterPanelProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>(MESSAGES);
+  const [draft, setDraft] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const progress = useMemo(() => {
+    const done = PLAN_STEPS.filter((step) => step.status === "done").length;
+    return { done, total: PLAN_STEPS.length, percent: Math.round((done / PLAN_STEPS.length) * 100) };
+  }, []);
+
+  const modelLabel = MODELS.find((item) => item.id === model)?.label ?? model;
+
+  const send = (text: string) => {
+    const content = text.trim();
+    if (!content) return;
+    const at = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    const userMessage: ChatMessage = { id: `m-${Date.now()}`, role: "user", content, at };
+    setMessages((prev) => [...prev, userMessage]);
+    setDraft("");
+
+    // 本地 mock 回执：不请求后端，仅演示消息流形态。
+    window.setTimeout(() => {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `m-${Date.now()}-ack`,
+          role: "agent",
+          agentName: "planning_master",
+          content:
+            "已收到（mock 回执）。这一步只验证 UI 与消息流；P4 接入 WebSocket 后，这里会显示真实的 agent.started / artifact.created 事件。",
+          at: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    }, 600);
+  };
+
+  return (
+    <main className="panel bg-panel-center">
+      <div className="panel-head border-slate-200">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+            <Icon name="workflow" className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-[12.5px] font-semibold text-slate-800">{PROJECT.name}</span>
+              <Badge tone="amber" dot>
+                运行中
+              </Badge>
+            </div>
+            <div className="mono truncate text-[10px] text-slate-400">
+              {PROJECT.runId} · plan-first v1 · 9 篇种子
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-1.5 sm:flex">
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${progress.percent}%` }} />
+            </div>
+            <span className="mono text-[10px] text-slate-500">
+              {progress.done}/{progress.total}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 消息流 */}
+      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+        {messages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
+        ))}
+      </div>
+
+      {/* 输入区 */}
+      <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-2.5">
+        <div className="mb-1.5 flex flex-wrap gap-1.5">
+          {QUICK_PROMPTS.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => setDraft(prompt)}
+              className="chip bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <Icon name="plus" className="h-2.5 w-2.5" />
+              {prompt}
+            </button>
+          ))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-1.5 shadow-card focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                send(draft);
+              }
+            }}
+            rows={2}
+            placeholder="描述你的需求，例如「补检隐式压缩方向的文献，再重排第 3 节」…"
+            className="w-full resize-none bg-transparent px-2 py-1 text-[12.5px] leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
+          />
+          <div className="flex items-center justify-between px-1 pb-0.5">
+            <div className="mono flex items-center gap-2 text-[10px] text-slate-400">
+              <span className="flex items-center gap-1">
+                <Icon name="sparkles" className="h-3 w-3" />
+                {modelLabel}
+              </span>
+              <span className="hidden sm:inline">Enter 发送 / Shift+Enter 换行</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => send(draft)}
+              disabled={!draft.trim()}
+              className="btn btn-primary !px-3 !py-1"
+            >
+              <Icon name="send" className="h-3.5 w-3.5" />
+              发送
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 执行计划：Plan-First 的可见载体，位于对话区下方，先于正文生成 */}
+      <section className="shrink-0 border-t border-slate-200 bg-slate-50/70">
+        <div className="flex items-center justify-between px-3 pb-1 pt-2">
+          <div className="flex items-center gap-1.5">
+            <Icon name="layers" className="h-3.5 w-3.5 text-slate-500" />
+            <span className="section-label text-slate-500">Plan-First 执行计划</span>
+            <span className="mono text-[10px] text-slate-400">{progress.total} 步 · 1 步待审批</span>
+          </div>
+          <span className="mono text-[10px] text-slate-400">按拓扑序派发</span>
+        </div>
+        <div className="max-h-[34vh] space-y-2 overflow-y-auto px-3 pb-3">
+          {PLAN_STEPS.map((step, index) => (
+            <PlanCard key={step.stepId} step={step} index={index} />
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}
+```
+
+### `frontend/src/panels/LeftPanel.tsx`
+
+```tsx
+import { useState, type ReactNode } from "react";
+import { Badge, CATEGORY_TONE } from "../components/Badge";
+import { Icon, type IconName } from "../components/Icon";
+import { PAPERS, PROJECT, SKILLS, TREE } from "../data/mock";
+import type { TreeNode } from "../types";
+
+const KIND_ICON: Record<TreeNode["kind"], IconName> = {
+  project: "book",
+  workflow: "workflow",
+  folder: "folder",
+  file: "file",
+  library: "layers",
+};
+
+function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
+  const [open, setOpen] = useState(depth === 0);
+  const hasChildren = Boolean(node.children?.length);
+
+  return (
+    <li>
+      <div
+        className="group flex items-center gap-1.5 rounded-md py-[3px] pr-1 hover:bg-white/[0.06]"
+        style={{ paddingLeft: depth * 10 + 2 }}
+      >
+        <button
+          type="button"
+          onClick={() => hasChildren && setOpen((value) => !value)}
+          className={`flex h-4 w-4 shrink-0 items-center justify-center ${
+            hasChildren ? "text-slate-500 hover:text-slate-200" : "cursor-default text-transparent"
+          }`}
+          aria-label={hasChildren ? (open ? "折叠" : "展开") : ""}
+        >
+          <Icon name="chevron" className={`h-3 w-3 transition-transform ${open ? "" : "-rotate-90"}`} />
+        </button>
+
+        <Icon
+          name={KIND_ICON[node.kind]}
+          className={`h-3.5 w-3.5 shrink-0 ${
+            node.kind === "project" ? "text-blue-400" : node.kind === "library" ? "text-emerald-400" : "text-slate-500"
+          }`}
+        />
+
+        <span
+          className={`min-w-0 flex-1 truncate text-[12px] ${
+            node.kind === "project" ? "font-medium text-slate-100" : "text-slate-300"
+          }`}
+          title={node.label}
+        >
+          {node.label}
+        </span>
+
+        {node.meta && <span className="mono shrink-0 text-[10px] text-slate-500">{node.meta}</span>}
+      </div>
+
+      {hasChildren && open && (
+        <ul>
+          {node.children?.map((child) => (
+            <TreeRow key={child.id} node={child} depth={depth + 1} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function RailSection({
+  title,
+  icon,
+  count,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  icon: IconName;
+  count?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <section className="rail-section">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="rail-title">
+        <span className="flex items-center gap-1.5">
+          <Icon name={icon} className="h-3.5 w-3.5" />
+          {title}
+          {count && <span className="mono font-normal normal-case text-slate-500">{count}</span>}
+        </span>
+        <Icon name="chevron" className={`h-3 w-3 transition-transform ${open ? "" : "-rotate-90"}`} />
+      </button>
+      {open && <div className="mt-2">{children}</div>}
+    </section>
+  );
+}
+
+/** 左栏：项目树 + 文献库（9 条种子）+ Skills 入口。深色 rail，与中/右栏形成层次。 */
+export function LeftPanel() {
+  return (
+    <aside className="panel border-r border-slate-800 bg-panel-left text-slate-200">
+      <div className="panel-head shrink-0 border-slate-800">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-800 text-[11px] font-bold text-blue-400">
+            P
+          </span>
+          <div className="leading-tight">
+            <div className="text-[12px] font-semibold text-slate-100">工作区</div>
+            <div className="mono text-[10px] text-slate-500">{PROJECT.owner}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="rounded-md p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+          title="新建项目（mock）"
+        >
+          <Icon name="plus" className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="dark-scroll min-h-0 flex-1 overflow-y-auto">
+        <RailSection title="项目" icon="book" count="1">
+          <ul className="-ml-1">
+            {TREE.map((node) => (
+              <TreeRow key={node.id} node={node} depth={0} />
+            ))}
+          </ul>
+        </RailSection>
+
+        <RailSection title="文献库" icon="search" count={`${PAPERS.length} 篇`}>
+          <table className="w-full table-fixed border-collapse text-left">
+            <thead>
+              <tr className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                <th className="pb-1 pl-0.5 font-medium">标题 / DOI</th>
+                <th className="w-9 pb-1 text-right font-medium">年</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PAPERS.map((paper) => (
+                <tr key={paper.id} className="border-t border-slate-800/70 align-top hover:bg-white/[0.04]">
+                  <td className="py-1 pr-1.5">
+                    <div className="line-clamp-2 text-[11px] leading-[1.35] text-slate-200" title={paper.title}>
+                      {paper.title}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <Badge dark dot tone={CATEGORY_TONE[paper.category]} className="shrink-0 !px-1 !py-0">
+                        {paper.category}
+                      </Badge>
+                      <span
+                        className={`mono min-w-0 truncate ${paper.doi ? "text-slate-500" : "text-amber-500/90"}`}
+                        title={paper.doi || "ACL/EMNLP 两篇待补，P3 反查"}
+                      >
+                        {paper.doi || "DOI 待补"}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="mono py-1 pl-1 text-right text-[10.5px] text-slate-400">{paper.year}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mono mt-1.5 text-[10px] leading-relaxed text-slate-500">
+            来源：期刊会议 5 · 预印本 4；隐式压缩 <span className="text-amber-500/90">0 篇待补</span>
+          </p>
+        </RailSection>
+
+        <RailSection title="Skills" icon="sparkles" count={`${SKILLS.filter((skill) => skill.enabled).length}/4`}>
+          <ul className="space-y-1">
+            {SKILLS.map((skill) => (
+              <li key={skill.id}>
+                <button
+                  type="button"
+                  disabled={!skill.enabled}
+                  title={skill.description}
+                  className={`flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left ${
+                    skill.enabled ? "hover:bg-white/[0.06]" : "cursor-not-allowed opacity-55"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      skill.enabled ? "bg-emerald-400" : "bg-slate-600"
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="mono block truncate text-[11px] text-slate-200">{skill.name}</span>
+                    <span className="block truncate text-[10px] text-slate-500">{skill.provider}</span>
+                  </span>
+                  <span className="mono shrink-0 text-[10px] text-slate-500">
+                    {skill.enabled ? `${skill.toolCount} tools` : "P5"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </RailSection>
+      </div>
+
+      <div className="shrink-0 border-t border-slate-800 px-3 py-2">
+        <div className="mono flex items-center justify-between text-[10px] text-slate-500">
+          <span className="flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            MCP 已连接（mock）
+          </span>
+          <span>step3</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+```
+
+### `frontend/src/panels/RightPanel.tsx`
+
+```tsx
+import { useState } from "react";
+import { Badge, type Tone } from "../components/Badge";
+import { Icon, StatusIcon, type IconName } from "../components/Icon";
+import { ARTIFACTS, TIMELINE } from "../data/mock";
+import type { ArtifactStatus, EventLevel } from "../types";
+
+type TabId = "artifact" | "notebook" | "timeline";
+
+const TABS: { id: TabId; label: string; icon: IconName; count: number }[] = [
+  { id: "artifact", label: "Artifact", icon: "layers", count: ARTIFACTS.length },
+  { id: "notebook", label: "Notebook", icon: "code", count: 3 },
+  { id: "timeline", label: "Timeline", icon: "clock", count: TIMELINE.length },
+];
+
+const ARTIFACT_STATUS: Record<ArtifactStatus, { tone: Tone; text: string }> = {
+  draft: { tone: "slate", text: "草稿" },
+  review: { tone: "amber", text: "待审" },
+  final: { tone: "emerald", text: "定稿" },
+};
+
+const LEVEL_DOT: Record<EventLevel, string> = {
+  success: "bg-emerald-500",
+  info: "bg-blue-500",
+  warn: "bg-amber-500",
+  error: "bg-rose-500",
+};
+
+const CELLS = [
+  {
+    lang: "python",
+    code: 'import pandas as pd\n\npapers = pd.read_sql(\n    "select id, year, source_type, category from papers",\n    con,\n)',
+  },
+  {
+    lang: "python",
+    code: 'papers.groupby(["source_type", "category"]).size().unstack(fill_value=0)',
+  },
+  {
+    lang: "python",
+    code: '# TODO(step 4): 换成 POST /search 的真实结果\npapers["category"].value_counts().plot.barh()',
+  },
+];
+
+function ArtifactTab() {
+  return (
+    <div className="space-y-2 p-3">
+      <div className="flex items-center justify-between">
+        <span className="section-label text-slate-500">版本化产物</span>
+        <span className="mono text-[10px] text-slate-400">按 artifact.created 排序</span>
+      </div>
+
+      {ARTIFACTS.map((artifact) => {
+        const status = ARTIFACT_STATUS[artifact.status];
+        return (
+          <article key={artifact.id} className="card p-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="mono rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                v{artifact.version}
+              </span>
+              <h3 className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-800" title={artifact.title}>
+                {artifact.title}
+              </h3>
+            </div>
+
+            <div className="mono mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+              <span className="truncate">{artifact.kind}</span>
+              <span>
+                {artifact.updatedAt} · {artifact.size}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <Badge tone={status.tone} dot>
+                {status.text}
+              </Badge>
+              <span className="mono truncate text-[10px] text-slate-400">{artifact.agentName}</span>
+              <button type="button" className="mono ml-auto shrink-0 text-[10px] text-blue-600 hover:underline">
+                对比上一版
+              </button>
+            </div>
+          </article>
+        );
+      })}
+
+      <p className="mono pt-1 text-[10px] leading-relaxed text-slate-400">
+        TODO(step 5)：接入账本 artifact.* 事件，支持 diff 与回滚
+      </p>
+    </div>
+  );
+}
+
+function NotebookTab() {
+  return (
+    <div className="space-y-2 p-3">
+      <div className="flex items-center justify-between">
+        <span className="section-label text-slate-500">Notebook</span>
+        <span className="mono text-[10px] text-slate-400">内核未连接（占位）</span>
+      </div>
+
+      {CELLS.map((cell, index) => (
+        <div key={cell.code} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-2 py-1">
+            <span className="mono text-[10px] text-slate-500">[{index + 1}] {cell.lang}</span>
+            <button
+              type="button"
+              disabled
+              title="P4 接入 Jupyter 内核后可执行"
+              className="mono flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-slate-400"
+            >
+              <Icon name="play" className="h-2.5 w-2.5" />
+              运行
+            </button>
+          </div>
+          <pre className="overflow-x-auto px-2 py-1.5 font-mono text-[10.5px] leading-relaxed text-slate-700">
+            {cell.code}
+          </pre>
+        </div>
+      ))}
+
+      <button type="button" className="btn btn-ghost w-full !justify-center" disabled>
+        <Icon name="plus" className="h-3 w-3" />
+        新建单元格（P4）
+      </button>
+    </div>
+  );
+}
+
+function TimelineTab() {
+  return (
+    <div className="p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="section-label text-slate-500">事件流</span>
+        <span className="mono text-[10px] text-slate-400">seq 8 · 哈希链（mock）</span>
+      </div>
+
+      <ol className="relative">
+        {TIMELINE.map((event, index) => (
+          <li key={event.id} className="relative pb-3 pl-5 last:pb-0">
+            <span className={`absolute left-0 top-[5px] h-2 w-2 rounded-full ${LEVEL_DOT[event.level]}`} />
+            {index < TIMELINE.length - 1 && <span className="absolute left-[3px] top-3 h-full w-px bg-slate-200" />}
+
+            <div className="flex items-center gap-1.5">
+              <span className="mono text-[10px] text-slate-400">{event.at}</span>
+              <span className="mono text-[10px] font-medium text-slate-600">{event.eventType}</span>
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-slate-700">{event.summary}</p>
+            <div className="mono mt-0.5 flex items-center gap-1 text-[10px] text-slate-400">
+              <StatusIcon status={event.level} className="h-2.5 w-2.5" />
+              {event.actor}
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <p className="mono mt-2 border-t border-slate-200 pt-2 text-[10px] leading-relaxed text-slate-400">
+        TODO(step 5)：WebSocket 实时追加，sha256 前序哈希可校验
+      </p>
+    </div>
+  );
+}
+
+/** 右栏：Artifact / Notebook / Timeline 三个 Tab，均为 mock 数据；Tab 写进 URL hash 便于直接分享。 */
+function readsHash(): TabId {
+  if (typeof window === "undefined") return "artifact";
+  const hash = window.location?.hash.replace("#", "");
+  return hash === "notebook" || hash === "timeline" ? hash : "artifact";
+}
+
+export function RightPanel() {
+  const [tab, setTab] = useState<TabId>(readsHash);
+
+  const select = (id: TabId) => {
+    setTab(id);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `#${id}`);
+    }
+  };
+
+  return (
+    <aside className="panel border-l border-slate-200 bg-panel-right">
+      <div className="panel-head shrink-0 gap-1 border-slate-200 px-2">
+        <div className="flex w-full items-center gap-1">
+          {TABS.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => select(item.id)}
+                className={`flex flex-1 items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] font-medium transition-colors ${
+                  active ? "bg-white text-slate-900 shadow-card" : "text-slate-500 hover:bg-white/60 hover:text-slate-700"
+                }`}
+              >
+                <Icon name={item.icon} className="h-3 w-3" />
+                {item.label}
+                <span className={`mono text-[10px] ${active ? "text-blue-600" : "text-slate-400"}`}>{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tab === "artifact" && <ArtifactTab />}
+        {tab === "notebook" && <NotebookTab />}
+        {tab === "timeline" && <TimelineTab />}
+      </div>
+
+      <div className="shrink-0 border-t border-slate-200 px-3 py-2">
+        <div className="mono flex items-center justify-between text-[10px] text-slate-400">
+          <span className="flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+            run-20261205-01
+          </span>
+          <span>只读预览</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+```
 
 ### `frontend/src/stores/.gitkeep`
 
@@ -3736,30 +5562,187 @@ export default {
 @tailwind components;
 @tailwind utilities;
 
-/* 三栏工作台骨架样式（P1 实现具体组件时再扩展）。
-   布局约定：左侧 260px 固定 / 中间自适应 / 右侧 360px 可折叠。 */
+/* 三栏工作台基础样式。布局宽度由 WorkspaceLayout 的内联 grid 控制（可拖拽）。 */
 @layer base {
   html,
   body,
-  #app {
+  #root {
     height: 100%;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-slate-100 text-slate-900 antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04";
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-slate-300;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+  .dark-scroll::-webkit-scrollbar-thumb {
+    @apply bg-slate-700;
+  }
+  .dark-scroll::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-600;
   }
 }
 
 @layer components {
-  .workspace-grid {
-    @apply grid h-full grid-cols-[260px_minmax(0,1fr)_360px];
+  /* 面板骨架：固定头 + 可滚动体 */
+  .panel {
+    @apply flex min-h-0 flex-col overflow-hidden;
+  }
+  .panel-head {
+    @apply flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3;
+  }
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em];
+  }
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white p-3 shadow-card;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-[3px] text-[11px] font-medium ring-1 ring-inset;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-blue-600 text-white hover:bg-blue-700;
+  }
+  .btn-ghost {
+    @apply border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+  }
+  .btn-dark {
+    @apply border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700;
+  }
+  .mono {
+    @apply font-mono text-[11px];
+  }
+  .rail-section {
+    @apply border-b border-slate-800/80 px-3 py-3;
+  }
+  .rail-title {
+    @apply flex w-full items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 hover:text-slate-200;
   }
 }
 ```
 
-### `frontend/src/types/.gitkeep`
+### `frontend/src/types.ts`
 
-（空占位文件）
+```typescript
+/**
+ * 前端类型定义（step 3 只服务静态 mock）。
+ *
+ * 与后端契约的对齐关系：
+ * - `Agent` 对应 `GET /agents` 的四字段（name/type/status/description）
+ * - `Paper` 对应 `POST /search` 的 `papers[]`
+ * - `PlanStep` 对应 `POST /plan` 的 `steps[]`（step 3 多了 durationMs 等展示字段）
+ * - `Artifact` / `TimelineEvent` 对应 P4 的产物与账本接口（尚未实现）
+ */
+
+export type AgentType = "master" | "sub";
+export type AgentStatus = "core" | "placeholder";
+
+export interface Agent {
+  name: string;
+  type: AgentType;
+  status: AgentStatus;
+  description: string;
+}
+
+export type SourceType = "期刊会议" | "综述" | "标准" | "中文核心" | "白皮书" | "专著" | "预印本";
+export type Category = "显式压缩" | "隐式压缩" | "智能体场景特化" | "评估基准";
+
+export interface Paper {
+  id: string;
+  refNo: number;
+  title: string;
+  authors: string[];
+  year: number;
+  /** 空串表示暂无 DOI（ACL/EMNLP 两篇待补，P3 反查），UI 显示「DOI 待补」 */
+  doi: string;
+  sourceType: SourceType;
+  venue: string;
+  category: Category;
+  abstract: string;
+}
+
+export type StepStatus = "pending" | "running" | "done" | "failed" | "blocked";
+
+export interface PlanStep {
+  stepId: string;
+  agentName: string;
+  title: string;
+  description: string;
+  status: StepStatus;
+  dependsOn: string[];
+  durationMs?: number;
+  artifactKind?: string;
+}
+
+export type MessageRole = "user" | "agent" | "system";
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  agentName?: string;
+  content: string;
+  at: string;
+}
+
+export type ArtifactStatus = "draft" | "review" | "final";
+
+export interface Artifact {
+  id: string;
+  kind: string;
+  title: string;
+  version: number;
+  agentName: string;
+  updatedAt: string;
+  size: string;
+  status: ArtifactStatus;
+}
+
+export type EventLevel = "info" | "success" | "warn" | "error";
+
+export interface TimelineEvent {
+  id: string;
+  at: string;
+  actor: string;
+  eventType: string;
+  summary: string;
+  level: EventLevel;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  provider: string;
+  description: string;
+  toolCount: number;
+  enabled: boolean;
+}
+
+export type TreeNodeKind = "project" | "workflow" | "folder" | "file" | "library";
+
+export interface TreeNode {
+  id: string;
+  label: string;
+  kind: TreeNodeKind;
+  meta?: string;
+  children?: TreeNode[];
+}
+```
 
 ### `frontend/src/views/.gitkeep`
 
@@ -3770,17 +5753,21 @@ export default {
 ```typescript
 import type { Config } from "tailwindcss";
 
-// 设计令牌与三栏工作台布局相关的基础样式集中在 src/styles/index.css。
+// 三栏工作台设计令牌：左栏深色导航 / 中栏白色对话 / 右栏浅灰产物。
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        // 三栏工作台配色：左栏（导航）/ 中栏（对话）/ 右栏（产物）
+        rail: {
+          900: "#0b1220",
+          800: "#111a2e",
+          700: "#1a2540",
+        },
         panel: {
-          left: "#111827",
+          left: "#0b1220",
           center: "#ffffff",
-          right: "#f9fafb",
+          right: "#f6f7f9",
         },
         accent: {
           DEFAULT: "#2563eb",
@@ -3788,8 +5775,20 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Inter", "Noto Sans SC", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+        sans: ["Inter", "Noto Sans SC", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        mono: ["JetBrains Mono", "SFMono-Regular", "Consolas", "ui-monospace", "monospace"],
+      },
+      boxShadow: {
+        card: "0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04)",
+      },
+      keyframes: {
+        "fade-up": {
+          "0%": { opacity: "0", transform: "translateY(4px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+      },
+      animation: {
+        "fade-up": "fade-up 160ms ease-out",
       },
     },
   },
@@ -3807,7 +5806,6 @@ export default {
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "jsxImportSource": "preact",
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -3816,7 +5814,8 @@ export default {
     "skipLibCheck": true,
     "noEmit": true,
     "resolveJsonModule": true,
-    "allowImportingTsExtensions": false,
+    "useDefineForClassFields": true,
+    "types": ["vite/client", "node"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"]
@@ -3833,7 +5832,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 
-// 开发期把 /api 与 /ws 代理到 FastAPI，避免 CORS 与硬编码地址。
+// step 3 只做静态布局，不请求后端；P4 起再启用 /api、/ws 代理。
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -3844,10 +5843,6 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
-    proxy: {
-      "/api": { target: "http://localhost:8000", changeOrigin: true },
-      "/ws": { target: "ws://localhost:8000", ws: true },
-    },
   },
   build: {
     outDir: "dist",
@@ -4113,6 +6108,17 @@ export default defineConfig({
 
 `skeleton-snapshot.md`：脚本生成的快照，内含完整目录树与全部文件内容，
 用于一次性审阅或作业提交附件（改代码后重新生成即可，勿手工编辑）。
+
+## 截图（step 3 验收）
+
+用 Chrome headless 对 `pnpm build` 产物（`vite preview`）实拍的 1680×1000 截图：
+
+- `frontend-step3.png`：三栏工作台主视图（左：项目树/文献库/Skills；中：对话 + 5 步计划；右：Artifact）
+- `frontend-step3-notebook.png`：右栏 Notebook Tab（3 个代码单元格占位）
+- `frontend-step3-timeline.png`：右栏 Timeline Tab（8 条事件流，按 level 着色）
+
+重新生成：`pnpm build && pnpm preview --port 5199`，然后
+`chrome --headless=new --window-size=1680,1000 --screenshot=../docs/frontend-step3.png http://127.0.0.1:5199/`。
 ```
 
 ### `.env.example`
@@ -4207,9 +6213,10 @@ data/*.db-shm
 > Plan-First 智能体编排 + MCP 工具层 + 轨迹账本，用于产出「**智能体思维链压缩
 > （Agent Chain-of-Thought Compression）**」方向的综述（≥ 5 页正文、≥ 200 篇参考文献）。
 
-**当前进度：step 2 完成（后端最小可运行骨架 + 智能体注册表 + SQLite 文献表 + 引用规则引擎）。**
-已实测：`uvicorn backend.main:app` 启动成功，5 个接口全部返回预期结果（见 §6）。
-尚未开始：前端页面、真实 OpenAlex/LLM 调用、K8s 部署。
+**当前进度：step 3 完成（前端三栏工作台静态布局，React 18 + TS + Tailwind，mock 数据）。**
+已实测：`pnpm dev` 起服务、`pnpm build` 通过（tsc 无错，dist 179 kB）、组件树 SSR 渲染冒烟 10 项全 PASS。
+后端 step 2 保持可用（`uvicorn backend.main:app`，5 接口已验证），但前端**尚未接任何 API**。
+尚未开始：真实 OpenAlex/LLM 调用、账本落库、K8s 部署。
 
 ---
 
@@ -4257,12 +6264,30 @@ requirement_homework/
 │   ├── seed_papers.json          # 9 篇种子文献（从你提供的 PDF 抽取的真实元数据）
 │   └── ai4s.db                   # SQLite（运行期生成，已 gitignore）
 │
+├── frontend/                     # 表现层（step 3：三栏工作台静态布局）
+│   ├── index.html                # Vite 入口
+│   ├── package.json              # React 18 + Vite 5 + Tailwind 3
+│   ├── pnpm-workspace.yaml       # pnpm 11 的 allowBuilds（esbuild）
+│   ├── vite.config.ts / tsconfig.json / tailwind.config.ts / postcss.config.js
+│   ├── Dockerfile
+│   └── src/
+│       ├── main.tsx              # 挂载入口
+│       ├── App.tsx               # 目前只有工作台一个视图
+│       ├── types.ts              # 与后端契约对齐的类型
+│       ├── data/mock.ts          # 唯一 mock 数据源（9 篇种子 / 5 步计划 / 产物 / 事件 / Skills）
+│       ├── components/           # Icon / Badge / Resizer
+│       ├── layout/               # TopBar / WorkspaceLayout（三栏 grid + 拖拽）
+│       ├── panels/               # LeftPanel / CenterPanel / RightPanel
+│       ├── styles/index.css      # Tailwind 指令 + 组件类
+│       └── api/ stores/ views/   # 空目录，P4 接路由与状态管理
+│
 └── docs/
     ├── README.md                 # 设计文档索引
     └── skeleton-snapshot.md      # 自动生成的全量快照（目录树 + 全部文件内容）
 ```
 
-`frontend/` 仍是 P0 的配置骨架（Preact + TS + Tailwind），step 2 按要求未改动。
+`frontend/` 已从 step 1 的 Preact 骨架切到 **React 18**（原 `package.json` 里 preact 与 react 混装、
+`jsxImportSource: preact`，与 React 组件库不兼容，必须切换）。`docker-compose.yml` 未改动。
 
 ---
 
@@ -4397,7 +6422,7 @@ CREATE TABLE papers (
 
 ---
 
-## 6. 启动与测试（step 2 已实测）
+## 6. 启动与测试（step 2 / step 3 均已实测）
 
 ### 6.1 安装依赖
 
@@ -4408,6 +6433,11 @@ source .venv/Scripts/activate          # Windows Git Bash
 pip install -e ".[dev]"
 # 只想跑后端：pip install fastapi uvicorn
 ```
+
+前端：`cd frontend && pnpm install`（或 `npm install`）。仓库内附 `pnpm-lock.yaml`，
+pnpm 用户可 `pnpm install --frozen-lockfile` 复现完全一致的版本。
+`pnpm-workspace.yaml` 里的 `allowBuilds: {esbuild: true}` 是必须的——pnpm 10+ 默认不执行依赖的
+安装脚本，缺了它 vite 会报找不到 esbuild。
 
 ### 6.2 启动后端
 
@@ -4476,9 +6506,72 @@ curl -s -X POST $BASE/validate \
 固定 5 步计划（`/plan`）：文献检索 → 分类归档 → 提纲设计 → 分节写作 → 引用校验，
 分别对应 `literature_search` / `data_analysis` / `method_design` / `survey_writing` / `citation_validation`。
 
+### 6.5 启动前端（step 3）
+
+```bash
+cd frontend
+pnpm dev                 # 等价 npm run dev
+# VITE v5.4.21  ready in 400 ms
+# ➜  Local:   http://localhost:5173/
+```
+
+浏览器打开 <http://localhost:5173> 即可看到三栏工作台。**此时不连后端**：页面数据全部来自
+`src/data/mock.ts`，关掉 uvicorn 也不影响显示。
+
+其他命令：
+
+| 命令 | 作用 | 实测 |
+|---|---|---|
+| `pnpm dev` | Vite dev server（HMR） | 200 OK，模块正常转译 |
+| `pnpm build` | `tsc --noEmit && vite build` | 通过，dist 179 kB（gzip 58 kB） |
+| `pnpm typecheck` | 只做类型检查 | 0 error |
+| `pnpm preview` | 预览 dist 产物 | — |
+
 ---
 
-## 7. 编排与账本约定（P2 实现，接口已定）
+## 7. 三栏工作台布局（step 3）
+
+三栏用 CSS Grid，宽度可拖拽（不是写死的比例）：
+
+```text
+grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
+                          ↑拖拽          中栏吃掉剩余空间        ↑拖拽
+```
+
+- **左栏（深色 rail）**：项目树（「智能体思维链压缩综述」→ 工作流/文献库/产物/Notebook）、
+  文献库表格（9 条种子，标题 + 年份 + DOI + 分类标签；两篇缺 DOI 显示「DOI 待补」）、Skills 入口（4 个 MCP 技能）。
+- **中栏（白色）**：上方对话区（消息流 + 输入框 + 快捷提示），下方 Plan-First 执行计划 5 张卡片
+  （智能体名、状态图标、耗时、依赖、产物 kind）。
+- **右栏（浅灰）**：三个 Tab —— Artifact（版本化产物 v1–v3，含草稿/待审/定稿状态）、
+  Notebook（3 个代码单元格占位，运行按钮禁用）、Timeline（8 条事件流，按 level 着色）。
+- **顶栏**：模型下拉（4 个）、计划审批（带待审批角标，点完变「已审批」）、分支恢复、布局复位。
+
+实拍截图（Chrome headless，1680×1000，对 `pnpm build` 产物）：
+
+![三栏工作台](docs/frontend-step3.png)
+
+| Tab | 截图 |
+|---|---|
+| Artifact | 上图右栏（版本化产物 v1–v3，含草稿/待审状态） |
+| Notebook | [frontend-step3-notebook.png](docs/frontend-step3-notebook.png) |
+| Timeline | [frontend-step3-timeline.png](docs/frontend-step3-timeline.png) |
+
+交互细节：
+
+| 行为 | 说明 |
+|---|---|
+| 拖拽分隔条 | Pointer Events + `setPointerCapture`，鼠标拖出热区也跟手；双击回默认宽度 |
+| 键盘 | 分隔条 `tabIndex=0`，←/→ 每次 16px |
+| 宽度持久化 | 写入 `localStorage["ai4s.workspace.widths"]`，刷新保持 |
+| 窄屏 | 窗口 < 约 1000px 时整页横向滚动，中栏不会被挤没 |
+| 消息发送 | 本地追加 + 600ms 后的 mock 回执，不走网络 |
+
+`data/mock.ts` 是唯一的假数据入口，P4 只需把 `PAPERS`→`POST /search`、`PLAN_STEPS`→`POST /plan`、
+`MESSAGES`→WebSocket、`ARTIFACTS`/`TIMELINE`→账本事件替换掉，组件不用改。
+
+---
+
+## 8. 编排与账本约定（P2 实现，接口已定）
 
 Plan-First 流程：
 
@@ -4494,7 +6587,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 8. 开发约定
+## 9. 开发约定
 
 1. **Python**：3.11+，`ruff`（line-length 120）+ `mypy`；docstring 中文、术语英文。
 2. **命名**：智能体名 snake_case，与 `AgentSpec.name` 一致（同时是账本 `actor`）；Artifact kind 用 `域.对象`。
@@ -4506,7 +6599,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 9. 参考文献策略（≥ 200 篇）
+## 10. 参考文献策略（≥ 200 篇）
 
 来源配额已编码为 `tools/reference_manager.py::REQUIRED_QUOTA`：
 期刊会议 80+、综述 30+、标准 20+、中文核心 30+、白皮书 20+、专著 10+、预印本 10+。
@@ -4517,30 +6610,30 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 10. 与作业要求的对应关系
+## 11. 与作业要求的对应关系
 
 | 作业2 要求 | 落点 | 状态 |
 |---|---|---|
-| WorkBuddy 三栏工作台 | `frontend/src/{views,panels}` | 目录就绪，P1 |
-| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 契约 + 计划接口就绪；调度 P2 |
+| WorkBuddy 三栏工作台 | `frontend/src/{layout,panels}` | **step 3 完成**（静态布局 + 拖拽） |
+| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 契约 + 计划接口就绪；调度 P4 |
 | 6 个智能体 | `agents/` 6 个类 + 注册表 | **step 2 完成**（/agents 可读） |
 | MCP 工具层 | `tools/` | 契约就绪，P3 |
-| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用 |
+| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；前端 Timeline 已占位 |
 | 文献表 200 篇规模 | `backend/db.py` | **step 2 完成**（9 条种子） |
 | 引用校验（真实/格式/可追溯） | `agents/citation_validation_agent.py` | **step 2 完成**（3 条硬规则） |
 | 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | P5 |
-| 技术栈（FastAPI / Preact / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | 配置就绪 |
+| 技术栈（FastAPI / React / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | **step 3 完成**（前端已可构建） |
 
 ---
 
-## 11. 下一步
+## 12. 下一步
 
 | step | 内容 | 替换点（代码中的 TODO 标记） |
 |---|---|---|
-| step 3 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重 | `db.load_seed_records`、`/search` 的数据来源 |
-| step 4 | 编排引擎：LLM 生成计划、审批、WebSocket 进度、账本落库 | `_plan_steps`、`planning_master.run` |
-| step 5 | 写作 + 校验闭环：证据绑定、DOI 在线核验、支撑性判定 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |
-| step 6 | 前端三栏 + Artifact/Timeline 视图 | `frontend/src/*` |
+| step 4 | 前后端联调：`/agents`、`/plan`、`/search` 接进 UI + WebSocket 进度 | `data/mock.ts` → `src/api/`；`WorkspaceLayout` 的本地状态 |
+| step 5 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重 | `db.load_seed_records`、`/search` 的数据来源 |
+| step 6 | 编排引擎落库：LLM 生成计划、审批、账本写入、Timeline 实时追加 | `_plan_steps`、`planning_master.run` |
+| step 7 | 写作 + 校验闭环：证据绑定、DOI 在线核验、支撑性判定 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |
 ```
 
 ### `docker-compose.yml`

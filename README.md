@@ -4,9 +4,10 @@
 > Plan-First 智能体编排 + MCP 工具层 + 轨迹账本，用于产出「**智能体思维链压缩
 > （Agent Chain-of-Thought Compression）**」方向的综述（≥ 5 页正文、≥ 200 篇参考文献）。
 
-**当前进度：step 2 完成（后端最小可运行骨架 + 智能体注册表 + SQLite 文献表 + 引用规则引擎）。**
-已实测：`uvicorn backend.main:app` 启动成功，5 个接口全部返回预期结果（见 §6）。
-尚未开始：前端页面、真实 OpenAlex/LLM 调用、K8s 部署。
+**当前进度：step 3 完成（前端三栏工作台静态布局，React 18 + TS + Tailwind，mock 数据）。**
+已实测：`pnpm dev` 起服务、`pnpm build` 通过（tsc 无错，dist 179 kB）、组件树 SSR 渲染冒烟 10 项全 PASS。
+后端 step 2 保持可用（`uvicorn backend.main:app`，5 接口已验证），但前端**尚未接任何 API**。
+尚未开始：真实 OpenAlex/LLM 调用、账本落库、K8s 部署。
 
 ---
 
@@ -54,12 +55,30 @@ requirement_homework/
 │   ├── seed_papers.json          # 9 篇种子文献（从你提供的 PDF 抽取的真实元数据）
 │   └── ai4s.db                   # SQLite（运行期生成，已 gitignore）
 │
+├── frontend/                     # 表现层（step 3：三栏工作台静态布局）
+│   ├── index.html                # Vite 入口
+│   ├── package.json              # React 18 + Vite 5 + Tailwind 3
+│   ├── pnpm-workspace.yaml       # pnpm 11 的 allowBuilds（esbuild）
+│   ├── vite.config.ts / tsconfig.json / tailwind.config.ts / postcss.config.js
+│   ├── Dockerfile
+│   └── src/
+│       ├── main.tsx              # 挂载入口
+│       ├── App.tsx               # 目前只有工作台一个视图
+│       ├── types.ts              # 与后端契约对齐的类型
+│       ├── data/mock.ts          # 唯一 mock 数据源（9 篇种子 / 5 步计划 / 产物 / 事件 / Skills）
+│       ├── components/           # Icon / Badge / Resizer
+│       ├── layout/               # TopBar / WorkspaceLayout（三栏 grid + 拖拽）
+│       ├── panels/               # LeftPanel / CenterPanel / RightPanel
+│       ├── styles/index.css      # Tailwind 指令 + 组件类
+│       └── api/ stores/ views/   # 空目录，P4 接路由与状态管理
+│
 └── docs/
     ├── README.md                 # 设计文档索引
     └── skeleton-snapshot.md      # 自动生成的全量快照（目录树 + 全部文件内容）
 ```
 
-`frontend/` 仍是 P0 的配置骨架（Preact + TS + Tailwind），step 2 按要求未改动。
+`frontend/` 已从 step 1 的 Preact 骨架切到 **React 18**（原 `package.json` 里 preact 与 react 混装、
+`jsxImportSource: preact`，与 React 组件库不兼容，必须切换）。`docker-compose.yml` 未改动。
 
 ---
 
@@ -194,7 +213,7 @@ CREATE TABLE papers (
 
 ---
 
-## 6. 启动与测试（step 2 已实测）
+## 6. 启动与测试（step 2 / step 3 均已实测）
 
 ### 6.1 安装依赖
 
@@ -205,6 +224,11 @@ source .venv/Scripts/activate          # Windows Git Bash
 pip install -e ".[dev]"
 # 只想跑后端：pip install fastapi uvicorn
 ```
+
+前端：`cd frontend && pnpm install`（或 `npm install`）。仓库内附 `pnpm-lock.yaml`，
+pnpm 用户可 `pnpm install --frozen-lockfile` 复现完全一致的版本。
+`pnpm-workspace.yaml` 里的 `allowBuilds: {esbuild: true}` 是必须的——pnpm 10+ 默认不执行依赖的
+安装脚本，缺了它 vite 会报找不到 esbuild。
 
 ### 6.2 启动后端
 
@@ -273,9 +297,72 @@ curl -s -X POST $BASE/validate \
 固定 5 步计划（`/plan`）：文献检索 → 分类归档 → 提纲设计 → 分节写作 → 引用校验，
 分别对应 `literature_search` / `data_analysis` / `method_design` / `survey_writing` / `citation_validation`。
 
+### 6.5 启动前端（step 3）
+
+```bash
+cd frontend
+pnpm dev                 # 等价 npm run dev
+# VITE v5.4.21  ready in 400 ms
+# ➜  Local:   http://localhost:5173/
+```
+
+浏览器打开 <http://localhost:5173> 即可看到三栏工作台。**此时不连后端**：页面数据全部来自
+`src/data/mock.ts`，关掉 uvicorn 也不影响显示。
+
+其他命令：
+
+| 命令 | 作用 | 实测 |
+|---|---|---|
+| `pnpm dev` | Vite dev server（HMR） | 200 OK，模块正常转译 |
+| `pnpm build` | `tsc --noEmit && vite build` | 通过，dist 179 kB（gzip 58 kB） |
+| `pnpm typecheck` | 只做类型检查 | 0 error |
+| `pnpm preview` | 预览 dist 产物 | — |
+
 ---
 
-## 7. 编排与账本约定（P2 实现，接口已定）
+## 7. 三栏工作台布局（step 3）
+
+三栏用 CSS Grid，宽度可拖拽（不是写死的比例）：
+
+```text
+grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
+                          ↑拖拽          中栏吃掉剩余空间        ↑拖拽
+```
+
+- **左栏（深色 rail）**：项目树（「智能体思维链压缩综述」→ 工作流/文献库/产物/Notebook）、
+  文献库表格（9 条种子，标题 + 年份 + DOI + 分类标签；两篇缺 DOI 显示「DOI 待补」）、Skills 入口（4 个 MCP 技能）。
+- **中栏（白色）**：上方对话区（消息流 + 输入框 + 快捷提示），下方 Plan-First 执行计划 5 张卡片
+  （智能体名、状态图标、耗时、依赖、产物 kind）。
+- **右栏（浅灰）**：三个 Tab —— Artifact（版本化产物 v1–v3，含草稿/待审/定稿状态）、
+  Notebook（3 个代码单元格占位，运行按钮禁用）、Timeline（8 条事件流，按 level 着色）。
+- **顶栏**：模型下拉（4 个）、计划审批（带待审批角标，点完变「已审批」）、分支恢复、布局复位。
+
+实拍截图（Chrome headless，1680×1000，对 `pnpm build` 产物）：
+
+![三栏工作台](docs/frontend-step3.png)
+
+| Tab | 截图 |
+|---|---|
+| Artifact | 上图右栏（版本化产物 v1–v3，含草稿/待审状态） |
+| Notebook | [frontend-step3-notebook.png](docs/frontend-step3-notebook.png) |
+| Timeline | [frontend-step3-timeline.png](docs/frontend-step3-timeline.png) |
+
+交互细节：
+
+| 行为 | 说明 |
+|---|---|
+| 拖拽分隔条 | Pointer Events + `setPointerCapture`，鼠标拖出热区也跟手；双击回默认宽度 |
+| 键盘 | 分隔条 `tabIndex=0`，←/→ 每次 16px |
+| 宽度持久化 | 写入 `localStorage["ai4s.workspace.widths"]`，刷新保持 |
+| 窄屏 | 窗口 < 约 1000px 时整页横向滚动，中栏不会被挤没 |
+| 消息发送 | 本地追加 + 600ms 后的 mock 回执，不走网络 |
+
+`data/mock.ts` 是唯一的假数据入口，P4 只需把 `PAPERS`→`POST /search`、`PLAN_STEPS`→`POST /plan`、
+`MESSAGES`→WebSocket、`ARTIFACTS`/`TIMELINE`→账本事件替换掉，组件不用改。
+
+---
+
+## 8. 编排与账本约定（P2 实现，接口已定）
 
 Plan-First 流程：
 
@@ -291,7 +378,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 8. 开发约定
+## 9. 开发约定
 
 1. **Python**：3.11+，`ruff`（line-length 120）+ `mypy`；docstring 中文、术语英文。
 2. **命名**：智能体名 snake_case，与 `AgentSpec.name` 一致（同时是账本 `actor`）；Artifact kind 用 `域.对象`。
@@ -303,7 +390,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 9. 参考文献策略（≥ 200 篇）
+## 10. 参考文献策略（≥ 200 篇）
 
 来源配额已编码为 `tools/reference_manager.py::REQUIRED_QUOTA`：
 期刊会议 80+、综述 30+、标准 20+、中文核心 30+、白皮书 20+、专著 10+、预印本 10+。
@@ -314,27 +401,27 @@ Artifact kind：`plan.execution` / `search.records` / `search.screened` / `taxon
 
 ---
 
-## 10. 与作业要求的对应关系
+## 11. 与作业要求的对应关系
 
 | 作业2 要求 | 落点 | 状态 |
 |---|---|---|
-| WorkBuddy 三栏工作台 | `frontend/src/{views,panels}` | 目录就绪，P1 |
-| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 契约 + 计划接口就绪；调度 P2 |
+| WorkBuddy 三栏工作台 | `frontend/src/{layout,panels}` | **step 3 完成**（静态布局 + 拖拽） |
+| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 契约 + 计划接口就绪；调度 P4 |
 | 6 个智能体 | `agents/` 6 个类 + 注册表 | **step 2 完成**（/agents 可读） |
 | MCP 工具层 | `tools/` | 契约就绪，P3 |
-| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用 |
+| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；前端 Timeline 已占位 |
 | 文献表 200 篇规模 | `backend/db.py` | **step 2 完成**（9 条种子） |
 | 引用校验（真实/格式/可追溯） | `agents/citation_validation_agent.py` | **step 2 完成**（3 条硬规则） |
 | 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | P5 |
-| 技术栈（FastAPI / Preact / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | 配置就绪 |
+| 技术栈（FastAPI / React / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | **step 3 完成**（前端已可构建） |
 
 ---
 
-## 11. 下一步
+## 12. 下一步
 
 | step | 内容 | 替换点（代码中的 TODO 标记） |
 |---|---|---|
-| step 3 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重 | `db.load_seed_records`、`/search` 的数据来源 |
-| step 4 | 编排引擎：LLM 生成计划、审批、WebSocket 进度、账本落库 | `_plan_steps`、`planning_master.run` |
-| step 5 | 写作 + 校验闭环：证据绑定、DOI 在线核验、支撑性判定 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |
-| step 6 | 前端三栏 + Artifact/Timeline 视图 | `frontend/src/*` |
+| step 4 | 前后端联调：`/agents`、`/plan`、`/search` 接进 UI + WebSocket 进度 | `data/mock.ts` → `src/api/`；`WorkspaceLayout` 的本地状态 |
+| step 5 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重 | `db.load_seed_records`、`/search` 的数据来源 |
+| step 6 | 编排引擎落库：LLM 生成计划、审批、账本写入、Timeline 实时追加 | `_plan_steps`、`planning_master.run` |
+| step 7 | 写作 + 校验闭环：证据绑定、DOI 在线核验、支撑性判定 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |

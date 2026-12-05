@@ -1,0 +1,8 @@
+# pnpm 11 起，settings 从 package.json 的 "pnpm" 字段迁移到本文件。
+# esbuild 需要执行安装脚本（否则 vite 会报找不到 esbuild 二进制）。
+# 注意：v11 的键名是 allowBuilds，且必须是「包名 → true」的对象（旧版是 package.json 里的 onlyBuiltDependencies 数组）。
+allowBuilds:
+  esbuild: true
+
+# 关掉「运行脚本前先校验依赖」，避免 CI 里 pnpm run dev 因安装脚本被跳过而中断。
+verifyDepsBeforeRun: false

@@ -2,22 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 三栏工作台骨架样式（P1 实现具体组件时再扩展）。
-   布局约定：左侧 260px 固定 / 中间自适应 / 右侧 360px 可折叠。 */
+/* 三栏工作台基础样式。布局宽度由 WorkspaceLayout 的内联 grid 控制（可拖拽）。 */
 @layer base {
   html,
   body,
-  #app {
+  #root {
     height: 100%;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-slate-100 text-slate-900 antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04";
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-slate-300;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+  .dark-scroll::-webkit-scrollbar-thumb {
+    @apply bg-slate-700;
+  }
+  .dark-scroll::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-600;
   }
 }
 
 @layer components {
-  .workspace-grid {
-    @apply grid h-full grid-cols-[260px_minmax(0,1fr)_360px];
+  /* 面板骨架：固定头 + 可滚动体 */
+  .panel {
+    @apply flex min-h-0 flex-col overflow-hidden;
+  }
+  .panel-head {
+    @apply flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3;
+  }
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em];
+  }
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white p-3 shadow-card;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-[3px] text-[11px] font-medium ring-1 ring-inset;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-blue-600 text-white hover:bg-blue-700;
+  }
+  .btn-ghost {
+    @apply border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+  }
+  .btn-dark {
+    @apply border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700;
+  }
+  .mono {
+    @apply font-mono text-[11px];
+  }
+  .rail-section {
+    @apply border-b border-slate-800/80 px-3 py-3;
+  }
+  .rail-title {
+    @apply flex w-full items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 hover:text-slate-200;
   }
 }
