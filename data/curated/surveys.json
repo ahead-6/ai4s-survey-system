@@ -1,0 +1,317 @@
+{
+  "note": "综述类文献（Crossref 自动采集 + 标题含 survey/review 过滤）。query_log 记录检索式与命中数，fetched_at 为抓取时间；verified=1 表示 DOI 可解析。",
+  "fetched_at": "2026-12-06T06:59:26+00:00",
+  "query_log": [
+    {
+      "query": "chain-of-thought reasoning large language models survey",
+      "hits": 2
+    },
+    {
+      "query": "efficient inference large language models survey compression",
+      "hits": 9
+    },
+    {
+      "query": "model compression distillation large language models survey",
+      "hits": 12
+    },
+    {
+      "query": "LLM agent survey planning tool use",
+      "hits": 0
+    }
+  ],
+  "records": [
+    {
+      "id": "survey-10-1109-access-2026-3760046",
+      "title": "Chain-of-Thought Reasoning in Large Language Models: A Survey of Faithfulness and Monitorability",
+      "authors": [
+        "Clement Pakkam Isaac",
+        "Srinivas Venkatanarayanan"
+      ],
+      "year": 2026,
+      "doi": "10.1109/access.2026.3760046",
+      "venue": "IEEE Access",
+      "url": "https://doi.org/10.1109/access.2026.3760046",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1007-s11432-025-4665-8",
+      "title": "Towards reasoning era: a survey of long chain-of-thought for reasoning large language models",
+      "authors": [
+        "Qiguang Chen",
+        "Libo Qin",
+        "Jinhao Liu",
+        "Dengyun Peng",
+        "Jiannan Guan",
+        "Peng Wang"
+      ],
+      "year": 2026,
+      "doi": "10.1007/s11432-025-4665-8",
+      "venue": "Science China Information Sciences",
+      "url": "https://doi.org/10.1007/s11432-025-4665-8",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Abstract Recent advancements in reasoning with large language models (RLLMs), such as OpenAI-o1 and DeepSeek-R1, have demonstrated their impressive capabilities in complex domains like mathematics and coding. A central factor in their success lies in the application of long chain-of-thought (Long CoT) characteristics, which enhance reasoning abilities and enable the solution of intricate problems. However, despite these developments, a comprehensive survey on Long CoT is still lacking, limiting our understanding of its distinctions from traditional short chain-of-thought (Short CoT) and compli",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1016-j-neunet-2026-108900",
+      "title": "Towards efficient language giants: A comprehensive survey on structural optimizations and compression techniques for large language models",
+      "authors": [
+        "Gilhyeon Lee",
+        "Seonggeun Kim",
+        "Dongjun Lee",
+        "Kyungmin Goh",
+        "Hyun Kim"
+      ],
+      "year": 2026,
+      "doi": "10.1016/j.neunet.2026.108900",
+      "venue": "Neural Networks",
+      "url": "https://doi.org/10.1016/j.neunet.2026.108900",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-4236-jcc-2026-144012",
+      "title": "Edge-Centric Generative AI: A Survey on Efficient Inference for Large Language Models in Resource-Constrained Environments",
+      "authors": [
+        "Rui Huang"
+      ],
+      "year": 2026,
+      "doi": "10.4236/jcc.2026.144012",
+      "venue": "Journal of Computer and Communications",
+      "url": "https://doi.org/10.4236/jcc.2026.144012",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-26599-tst-2025-9010166",
+      "title": "Efficient Inference for Edge Large Language Models: A Survey",
+      "authors": [
+        "Guanyu Cai",
+        "Ruiming Tian",
+        "Lang Yang",
+        "Yunzhe Jia",
+        "Lingkun Li",
+        "Jiliang Wang"
+      ],
+      "year": 2026,
+      "doi": "10.26599/tst.2025.9010166",
+      "venue": "Tsinghua Science and Technology",
+      "url": "https://doi.org/10.26599/tst.2025.9010166",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Abstract Large language models (LLMs) have demonstrated remarkable capabilities in natural language processing. Their massive computational and memory requirements often necessitate cloud-based deployment, introducing challenges related to cost, latency, privacy, and network reliability. Deploying on-device LLMs alleviates these challenges, but is hindered by the severe resource constraints of edge hardware. This survey reviews efficient inference techniques for edge LLMs, with a focus on two key strategies of speculative decoding and model offloading. We categorize strategies into single-devi",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1360-nso-20260016",
+      "title": "A survey on edge multimodal large models: Compression, inference acceleration, and applications",
+      "authors": [
+        "Siru Chen",
+        "Yuanchao Shu",
+        "Cong Wang",
+        "Jiming Chen"
+      ],
+      "year": 2026,
+      "doi": "10.1360/nso/20260016",
+      "venue": "National Science Open",
+      "url": "https://doi.org/10.1360/nso/20260016",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-54254-2755-2721-2026-ad31512",
+      "title": "Survey: Training-Free Structured Compression of Large Language Models",
+      "authors": [
+        "Zixuan Shao"
+      ],
+      "year": 2026,
+      "doi": "10.54254/2755-2721/2026.ad31512",
+      "venue": "Applied and Computational Engineering",
+      "url": "https://doi.org/10.54254/2755-2721/2026.ad31512",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "The well-known Large Language Model (LLM) compression is essential for enhancing computational efficiency, yet a systematic summary of investigation into structured pruning and low-rank decomposition remains absent in current literature. This work addresses the gap by providing a comprehensive review specifically focused on these two methodologies. Representative approaches are categorized and evaluated, including LLM-Pruner and SlimGPT for structured pruning, and ASVD and SVD-LLM for decomposition. These methods are rigorously analyzed in terms of algorithmic design, accuracy retention, and h",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1162-tacl_a_00704",
+      "title": "A Survey on Model Compression for Large Language Models",
+      "authors": [
+        "Xunyu Zhu",
+        "Jian Li",
+        "Yong Liu",
+        "Can Ma",
+        "Weiping Wang"
+      ],
+      "year": 2024,
+      "doi": "10.1162/tacl_a_00704",
+      "venue": "Transactions of the Association for Computational Linguistics",
+      "url": "https://doi.org/10.1162/tacl_a_00704",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Abstract Large Language Models (LLMs) have transformed natural language processing tasks successfully. Yet, their large size and high computational needs pose challenges for practical use, especially in resource-limited settings. Model compression has emerged as a key research area to address these challenges. This paper presents a survey of model compression techniques for LLMs. We cover methods like quantization, pruning, and knowledge distillation, highlighting recent advancements. We also discuss benchmarking strategies and evaluation metrics crucial for assessing compressed LLMs. This sur",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1016-j-neucom-2026-134332",
+      "title": "Survey on joint compression and fine-tuning of large language models: Methods, toolchains, and open challenges under resource constraints",
+      "authors": [
+        "Jihyeon Kim",
+        "Hanyong Lee",
+        "Jaesung Lee"
+      ],
+      "year": 2026,
+      "doi": "10.1016/j.neucom.2026.134332",
+      "venue": "Neurocomputing",
+      "url": "https://doi.org/10.1016/j.neucom.2026.134332",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1109-tai-2026-3656155",
+      "title": "Deployment-Aware Compression of Large Language Models for Edge Intelligence: A System-Level Survey",
+      "authors": [
+        "Elias Dritsas",
+        "Maria Trigka"
+      ],
+      "year": 2026,
+      "doi": "10.1109/tai.2026.3656155",
+      "venue": "IEEE Transactions on Artificial Intelligence",
+      "url": "https://doi.org/10.1109/tai.2026.3656155",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1162-tacl-a-692",
+      "title": "A Survey on Memory-Efficient Fine-Tuning for Large Language Models",
+      "authors": [
+        "Yeachan Kim",
+        "Mingyu Lee",
+        "SangKeun Lee"
+      ],
+      "year": 2026,
+      "doi": "10.1162/tacl.a.692",
+      "venue": "Transactions of the Association for Computational Linguistics",
+      "url": "https://doi.org/10.1162/tacl.a.692",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Abstract Fine-tuning large language models (LLMs) is a crucial process to align them with human intentions, yet this process remains memoryintensive, varying across tasks and model architectures. These huge and variable memory costs complicate scaling and deployment of LLMs, especially on limited hardware. However, existing surveys on memory efficiency are often either superficial or too narrow in scope, typically focusing on specific subfields. To address this gap, this survey presents the first systematic review of memory-efficient fine-tuning (MEFT) tailored for LLMs. To structure the resea",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-37420-j-cer-2026-032",
+      "title": "A Survey on Knowledge Distillation and Lightweight Deployment of Multimodal Large Language Models",
+      "authors": [
+        "Lei Weibin"
+      ],
+      "year": 2026,
+      "doi": "10.37420/j.cer.2026.032",
+      "venue": "Communication &amp; Education Review",
+      "url": "https://doi.org/10.37420/j.cer.2026.032",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Abstract In recent years, multimodal large language models (Multimodal Large Language Models, MLLMs) represented by LLaVA and Qwen-VL have achieved remarkable breakthroughs in tasks such as image understanding and visual question answering. However, the prohibitive computational and storage overhead brought by their billions or even hundreds of billions of parameters severely constrains the feasibility of on-device deployment. To this end, this paper adopts a systematic literature review methodology, retrieving and screening 68 core publications from six major academic databases spanning 2018 ",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1109-tetci-2026-3663489",
+      "title": "A Survey on Model Compression for Transformer-Based Large Language Models",
+      "authors": [
+        "Kun Jing",
+        "Yucheng Zhang",
+        "Xiangqian Wang",
+        "Zhaohong Jia"
+      ],
+      "year": 2026,
+      "doi": "10.1109/tetci.2026.3663489",
+      "venue": "IEEE Transactions on Emerging Topics in Computational Intelligence",
+      "url": "https://doi.org/10.1109/tetci.2026.3663489",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1109-tai-2024-3428519",
+      "title": "A Survey on Symbolic Knowledge Distillation of Large Language Models",
+      "authors": [
+        "Kamal Acharya",
+        "Alvaro Velasquez",
+        "Houbing Herbert Song"
+      ],
+      "year": 2024,
+      "doi": "10.1109/tai.2024.3428519",
+      "venue": "IEEE Transactions on Artificial Intelligence",
+      "url": "https://doi.org/10.1109/tai.2024.3428519",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1016-j-neucom-2026-135647",
+      "title": "A survey of on-policy distillation in the era of large language models: Approaches, theoretical analysis and research directions",
+      "authors": [
+        "Zhaochen Zan",
+        "Runze Liu",
+        "Tao Ye",
+        "Dandan Tu",
+        "Haoyu Song"
+      ],
+      "year": 2027,
+      "doi": "10.1016/j.neucom.2026.135647",
+      "venue": "Neurocomputing",
+      "url": "https://doi.org/10.1016/j.neucom.2026.135647",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "（Crossref 未提供摘要，已按标题归入综述类）",
+      "verified": 1,
+      "origin": "crossref"
+    },
+    {
+      "id": "survey-10-1609-aaai-v37i9-26255",
+      "title": "A Survey on Model Compression and Acceleration for Pretrained Language Models",
+      "authors": [
+        "Canwen Xu",
+        "Julian McAuley"
+      ],
+      "year": 2023,
+      "doi": "10.1609/aaai.v37i9.26255",
+      "venue": "Proceedings of the AAAI Conference on Artificial Intelligence",
+      "url": "https://doi.org/10.1609/aaai.v37i9.26255",
+      "source_type": "综述",
+      "category": "显式压缩",
+      "abstract": "Despite achieving state-of-the-art performance on many NLP tasks, the high energy cost and long inference delay prevent Transformer-based pretrained language models (PLMs) from seeing broader adoption including for edge and mobile computing. Efficient NLP research aims to comprehensively consider computation, time and carbon emission for the entire life-cycle of NLP, including data preparation, model training and inference. In this survey, we focus on the inference stage and review the current state of model compression and acceleration for pretrained language models, including benchmarks, met",
+      "verified": 1,
+      "origin": "crossref"
+    }
+  ]
+}

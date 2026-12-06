@@ -555,6 +555,7 @@ async def export_survey(run_id: str | None = Query(default=None, description="ä¸
     wanted = [
         ("survey.draft", "survey.draft.md"),
         ("refs.bib", "references.bib"),
+        ("refs.ris", "references.ris"),
         ("validation.report", "validation-report.json"),
         ("validation.stats", "validation-stats.json"),
         ("search.records", "search-records.json"),

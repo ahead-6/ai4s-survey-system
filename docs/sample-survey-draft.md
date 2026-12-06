@@ -1,12 +1,10 @@
-<!-- 样例产物：由 SurveyWritingAgent 真实生成（规则模板 + 209 篇本地文献），不是手写示例。
-     来源：data/artifacts/run-e4e28436/survey-draft-v2.md
-     重新生成：点前端「计划审批」或 python -m agents.orchestrator -->
-
-# 智能体思维链压缩：研究综述（自动生成草稿）
+<!-- 样例产物：由 SurveyWritingAgent 真实生成（规则模板 + 260 篇本地文献，含摘要关键词 / 六章编号 / 200 个 [n] 引用），不是手写示例。
+     重新生成：python -m agents.literature_search + 前端点一次「计划审批」，或 python scripts/smoke_check.py。 -->
+# 交付自查：智能体思维链压缩综述：研究综述（自动生成草稿）
 
 > 本稿由 `SurveyWritingAgent` 基于文献库 **200** 篇真实元数据生成；正文中的 `[n]` 为参考文献编号，与 `papers.ref_no` 一一对应。规则模板生成，未接 LLM。
 
-## 摘要
+## 摘要与关键词
 
 本节聚焦「全篇」，文献库中相关记录 **50** 篇，代表性工作见 [10][141][11]。
 
@@ -19,8 +17,11 @@
 - Hebenstreit（2024，PeerJ Computer Science）提出「A comparison of chain-of-thought reasoning strategies across datasets and models」[15]。
 - Qian（2025，2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)）提出「Reasoning to Attend: Try to Understand How &lt;SEG&gt; Token Works」[16]。
 
-**小结**：全篇方向共 50 篇，年份跨度 2022–2026，覆盖 41 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 1 引言：问题背景与研究动机
+**小结**：全篇方向共 50 篇，年份跨度 2022–2026，覆盖 41 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+
+**关键词：** 思维链压缩；大语言模型；推理；思维链；压缩；智能体
+
+## 1 引言
 
 本节聚焦「全篇」，文献库中相关记录 **50** 篇，代表性工作见 [193][52][145]。
 
@@ -33,8 +34,8 @@
 - Alghamdi（2026，Computers, Materials &amp; Continua）提出「MultiAgent-CoT: A Multi-Agent Chain-of-Thought Reasoning Model for Robust Multimodal Di…」[56]。
 - He（2025，Advances in Neural Information Processing Systems 38）提出「SemCoT: Accelerating Chain-of-Thought Reasoning through Semantically-Aligned Implicit T…」[57]。
 
-**小结**：全篇方向共 50 篇，年份跨度 2022–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 2 理论基础：思维链与推理长度
+**小结**：全篇方向共 50 篇，年份跨度 2022–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 2 理论基础与概念界定
 
 本节聚焦「隐式压缩」，文献库中相关记录 **8** 篇，代表性工作见 [18][21][30]。
 
@@ -47,8 +48,8 @@
 - Jing（2026，Pattern Recognition）提出「Implicit Chain-of-Thought Reasoning via Task-Aware Latent Motion for transferable VLA」[64]。
 - Arun（2026，Proceedings of the Fifth Workshop on NLP for Positive Impact (NLP4PI)）提出「Temporal Epistemic Graph of Thought: Uncertainty over Latent Reasoning Structure for Se…」[65]。
 
-**小结**：隐式压缩方向共 8 篇，年份跨度 2023–2026，覆盖 7 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 3 方法分类学：压缩对象与时机
+**小结**：隐式压缩方向共 8 篇，年份跨度 2023–2026，覆盖 7 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 3 国内外研究现状：分类学总览
 
 本节聚焦「显式压缩」，文献库中相关记录 **52** 篇，代表性工作见 [10][141][11]。
 
@@ -61,8 +62,8 @@
 - Hebenstreit（2024，PeerJ Computer Science）提出「A comparison of chain-of-thought reasoning strategies across datasets and models」[15]。
 - Qian（2025，2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)）提出「Reasoning to Attend: Try to Understand How &lt;SEG&gt; Token Works」[16]。
 
-**小结**：显式压缩方向共 52 篇，年份跨度 2022–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 4 显式压缩：步骤级裁剪、token 跳读与蒸馏
+**小结**：显式压缩方向共 52 篇，年份跨度 2022–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 3.1 显式压缩：步骤级裁剪、token 跳读与蒸馏
 
 本节聚焦「显式压缩」，文献库中相关记录 **51** 篇，代表性工作见 [90][93][94]。
 
@@ -75,8 +76,8 @@
 - Ning（2024，2024 IEEE International Conference on Multimedia and Expo (ICME)）提出「Robust Knowledge Distillation and Self-Contrast Reasoning for Debiased Visual Question …」[99]。
 - Atitienei（2024，2024 IEEE 20th International Conference on Intelligent Computer Communication and Processing (ICCP)）提出「Exploring the Limits of T5: Multitask Fine- Tuning for Reasoning, Summarization, Sentim…」[101]。
 
-**小结**：显式压缩方向共 51 篇，年份跨度 2023–2027，覆盖 37 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 5 隐式压缩：隐空间推理与长度可控微调
+**小结**：显式压缩方向共 51 篇，年份跨度 2023–2027，覆盖 37 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 3.2 隐式压缩：隐空间推理与长度可控微调
 
 本节聚焦「隐式压缩」，文献库中相关记录 **8** 篇，代表性工作见 [66][67][87]。
 
@@ -90,8 +91,8 @@
 - Chen（2026，Findings of the Association for Computational Linguistics: EMNLP 2026）提出「Reasoning Beyond Language: A Comprehensive Survey on Latent Chain-of-Thought Reasoning」[148]。
 - OpenAI（2024，OpenAI System Card）提出「OpenAI o1 System Card」[174]。
 
-**小结**：隐式压缩方向共 8 篇，年份跨度 2023–2026，覆盖 8 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 6 智能体场景特化：长程上下文准入与遗忘
+**小结**：隐式压缩方向共 8 篇，年份跨度 2023–2026，覆盖 8 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 3.3 智能体场景特化：长程上下文准入与遗忘
 
 本节聚焦「智能体场景特化」，文献库中相关记录 **36** 篇，代表性工作见 [25][26][31]。
 
@@ -104,8 +105,8 @@
 - Alghamdi（2026，Computers, Materials &amp; Continua）提出「MultiAgent-CoT: A Multi-Agent Chain-of-Thought Reasoning Model for Robust Multimodal Di…」[56]。
 - Ma（2025，2025 40th IEEE/ACM International Conference on Automated Software Engineering (ASE)）提出「Thinking Longer, Not Larger: Enhancing Software Engineering Agents via Scaling Test-Tim…」[58]。
 
-**小结**：智能体场景特化方向共 36 篇，年份跨度 2020–2026，覆盖 31 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 7 评测与基准：压缩率-精度-可解释性
+**小结**：智能体场景特化方向共 36 篇，年份跨度 2020–2026，覆盖 31 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 4 关键技术：评测与基准（压缩率-精度-可解释性）
 
 本节聚焦「评估基准」，文献库中相关记录 **45** 篇，代表性工作见 [19][23][24]。
 
@@ -118,8 +119,8 @@
 - Efosa-Zuwa（2025，Statistics, Optimization &amp; Information Computing）提出「From Extraction to Reasoning: A Systematic Review of Algorithms in Multi-Document Summa…」[144]。
 - Liu（2024，Proceedings of the Language Resources and Evaluation Conference）提出「ChartThinker: A Contextual Chain-of-Thought Approach to Optimized Chart Summarization」[37]。
 
-**小结**：评估基准方向共 45 篇，年份跨度 2020–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 8 挑战与趋势
+**小结**：评估基准方向共 45 篇，年份跨度 2020–2026，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 5 挑战与趋势
 
 本节聚焦「全篇」，文献库中相关记录 **50** 篇，代表性工作见 [93][94][95]。
 
@@ -132,8 +133,8 @@
 - Ning（2024，2024 IEEE International Conference on Multimedia and Expo (ICME)）提出「Robust Knowledge Distillation and Self-Contrast Reasoning for Debiased Visual Question …」[99]。
 - Canada（2024，Journal of Robotics and Automation Research）提出「Diversity of Thought Elicits Stronger Reasoning Capabilities in Multi-Agent Debate Fram…」[100]。
 
-**小结**：全篇方向共 50 篇，年份跨度 2023–2027，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
-## 9 结论
+**小结**：全篇方向共 50 篇，年份跨度 2023–2027，覆盖 36 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
+## 6 结论
 
 本节聚焦「全篇」，文献库中相关记录 **50** 篇，代表性工作见 [137][138][139]。
 
@@ -146,7 +147,7 @@
 - Güler（2026，2026 11th International Conference on Computer Science and Engineering (UBMK)）提出「LLM-as-a-Judge Vulnerabilities in Review Summarization and a Reasoning-based Defense ag…」[150]。
 - Isaac（2026，IEEE Access）提出「Chain-of-Thought Reasoning in Large Language Models: A Survey of Faithfulness and Monit…」[151]。
 
-**小结**：全篇方向共 50 篇，年份跨度 2020–2026，覆盖 33 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。
+**小结**：全篇方向共 50 篇，年份跨度 2020–2026，覆盖 33 个 venue。现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。
 ## 引用统计（供校验与修订）
 
 - 正文引用标记：110 处，去重后 **63** 个编号

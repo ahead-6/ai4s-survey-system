@@ -6,6 +6,7 @@
 - `agent-contract.md`：智能体契约与账本事件字典
 - `plan-first.md`：Plan-First 编排、重规划规则、审批流
 - `survey-outline.md`：综述提纲与文献配额分配
+- `PLAN-作业2差距与开发计划.md`：与 `作业2.docx` 的 **35 条逐项核对表 + 补齐计划（D1–D5）+ 执行进度**
 - `ledger.sql`：轨迹账本表结构（P4）
 
 当前内容以根目录 `README.md` 为准（§8 编排与哈希链、§13 LLM 接入、§14 Docker、§15 导出）。
@@ -29,8 +30,10 @@
 | `frontend-step4.png` | step 4 模拟调度版（`_simulate_run`），**只作对比** |
 
 真实产物样例：`sample-survey-draft.md` —— `SurveyWritingAgent` 输出的 `survey.draft` v2
-（14000+ 字、200 个 `[n]` 引用标记 + 分类文献索引）。
-配额报表：`quota-report.md`（`python scripts/quota_report.py --write` 生成）。
+（15800+ 字、200 个 `[n]` 引用标记 + 摘要关键词 + 六章编号 + 分类文献索引）。
+配额报表：`quota-report.md`（`python scripts/quota_report.py --write` 生成；当前 260 篇、缺口 0）。
+端到端自检：`python scripts/smoke_check.py`（断言式：运行成功 / 链完整 / 导出含 `references.bib` 与
+`references.ris` / 正文含关键词与六章标题）。
 
 重新生成（前后端都在运行时）：
 

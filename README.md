@@ -24,7 +24,8 @@ step 7 新增（都在本文件后续章节有细节）：
 | 文献年份分布柱状图 + 「图表生成（待接入 LLM）」占位 | 右栏 Notebook | [§13.4](#134-dataanalysis-占位与前端图表) |
 
 step 5 用真实检索把文献表从 9 篇扩到 **209 篇**（9 种子 + 200 篇真实元数据），
-来源配额与缺口见 [§10](#10-参考文献策略200-篇与配额调整) 与 `docs/quota-report.md`。
+step 8 再补 30 篇知网中文核心 + 30 篇策展（综述/标准/白皮书）→ **260 篇、七类配额缺口 0**；
+来源配额与缺口见 [§10](#10-参考文献策略260-篇与配额达成) 与 `docs/quota-report.md`。
 答辩材料：**[docs/DEFENSE.md](docs/DEFENSE.md)**（一键启动 / 防篡改演示 / 配额报表）。
 
 > **数据源现状（2026-12-05 实测）**：OpenAlex 免费额度（同 IP 共享 $0.10/天）当日已耗尽、
@@ -89,8 +90,8 @@ requirement_homework/
 │
 ├── data/
 │   ├── seed_papers.json          # 9 篇种子文献（从你提供的 PDF 抽取的真实元数据）
-│   ├── curated/                  # 人工策展目录：standards.json（15 条）/ whitepapers.json（16 条）
-│   ├── inbox/                    # 中文核心导入目录（放知网导出的 CSV/BibTeX + 格式说明）
+│   ├── curated/                  # 人工策展：standards.json(20) / whitepapers.json(18) / surveys.json(16)
+│   ├── inbox/                    # 中文核心导入目录（zhiwang30.csv 30 篇已导入 + 格式说明）
 │   ├── retrieval/                # 每次检索的报告 report-<时间>.json（可审计）
 │   ├── artifacts/<run_id>/       # step 6：版本化产物（survey-draft-v1.md / -v2.md、refs-bib-v1.bib …）
 │   ├── cache/                    # 各数据源响应缓存（openalex/crossref/arxiv/opencitations）
@@ -121,7 +122,9 @@ requirement_homework/
 │   ├── capture-step7.mjs         # step 7 验收：输入需求→/plan→审批→/run/start 全链路截图 ★
 │   ├── mock_llm_server.py        # 离线联调用的假模型（OpenAI 兼容，无 Key 也能验 LLM 链路）★
 │   ├── quota_report.py           # 生成 docs/quota-report.md（配额报表，与代码同源）
-│   ├── smoke_check.py            # 端到端自检：健康检查→/plan→/run/start→账本→导出（经 Nginx，5 秒跑完）★
+│   ├── curate_from_crossref.py   # step 8：Crossref 采集综述类文献 → data/curated/surveys.json ★
+│   ├── seed_curated.py           # step 8：策展 JSON 幂等写库（按 DOI/标题去重，离线可跑）★
+│   ├── smoke_check.py            # 端到端自检：健康检查→/plan→/run/start→账本→导出+断言 ★
 │   └── make_skeleton.py          # 生成 docs/skeleton-snapshot.md（目录树 + 全量源码）
 │
 ├── tests/
@@ -308,7 +311,7 @@ uvicorn backend.main:app --reload --port 8000
 
 ```bash
 curl -s http://127.0.0.1:8000/healthz
-# {"status":"ok","service":"ai4s-survey-workbench-backend","version":"0.7.0-step7","papers":209,"events":54,...}
+# {"status":"ok","service":"ai4s-survey-workbench-backend","version":"0.7.0-step7","papers":260,"events":54,...}
 ```
 
 重置数据：`python -m backend.db --reset`（或删掉 `data/ai4s.db` 后重启；**会同时清空账本**）。
@@ -489,14 +492,15 @@ python -m agents.literature_search --limit 200 --reset
 # 2) 只看检索结果、不写库（含配额核算）
 python -m agents.literature_search --limit 20 --dry-run
 
-# 3) 中文核心手动导入（step 7 补齐：把知网导出的 CSV/BibTeX 放进 data/inbox/）
+# 3) 中文核心手动导入（step 8 已完成：知网 CSV 已在 data/inbox/zhiwang30.csv）
 python -m tools.manual_import --dry-run    # 先校验格式（会列出被跳过的行号）
 python -m tools.manual_import              # 再写库（source_type=中文核心, origin=manual）
 
-# 4) 导入后把总量补到 220（在线检索；断网环境可跳过）
-python -m agents.literature_search --limit 220
+# 4) 补齐策展数据：综述（Crossref 采集）+ 标准/白皮书（编辑 JSON）+ 幂等写库
+python scripts/curate_from_crossref.py --target 16
+python scripts/seed_curated.py
 
-# 5) 复查配额（生成 docs/quota-report.md）
+# 5) 复查配额（生成 docs/quota-report.md；当前 260 篇、缺口 0）
 python scripts/quota_report.py --write
 
 # 6) 可选：配置 key 恢复被限流的源（不配也能跑，只是少了 OpenAlex 的前向引文）
@@ -532,7 +536,7 @@ grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
 
 | 面板 | 数据来源 | 刷新方式 |
 |---|---|---|
-| 左栏 · 文献库 | `POST /search`（默认返回全部 209 篇，step 5 起为真实检索结果） | 首次加载 + 输入关键词回车 |
+| 左栏 · 文献库 | `POST /search`（默认返回全部 260 篇，step 5 起为真实检索结果，step 8 补齐中文核心与策展） | 首次加载 + 输入关键词回车 |
 | 左栏 · 文献库计数 | `count / total_matched / modes` | 同 `/search` |
 | 中栏 · 计划卡片 | `POST /plan` 的 `steps[]` | 首次加载 |
 | 中栏 · 卡片状态 | `plan.step.scheduled` / `agent.finished` 事件 | WS 实时 |
@@ -604,7 +608,7 @@ POST /run/start
       ├─ ToolRegistry                              MCP 工具：library_query / library_stats / citation_rules …
       └─ PlanningMasterAgent.run() → plan → plan.created → human.approved
          dispatch(): 拓扑序派发 AgentTask，每步 agent.invoke()
-             step-1 literature_search   ← library_query（真实读 209 篇库）→ search.records/screened/coverage
+             step-1 literature_search   ← library_query（真实读 260 篇库）→ search.records/screened/coverage
              step-2 data_analysis       ← library_stats → stats.tables（PLACEHOLDER，发 agent.degraded）
              step-3 method_design       → taxonomy / outline / method.matrix
              step-4 survey_writing      → survey.draft v1（[n] 引用占位，读真实文献元数据）+ refs.bib
@@ -647,33 +651,33 @@ Artifact kind：`plan.execution` / `search.records` / `search.coverage` / `stats
 
 ---
 
-## 10. 参考文献策略（200 篇与配额调整）
+## 10. 参考文献策略（260 篇与配额达成）
 
-目标 200 篇，7 类来源配额（作业「参考文献来源建议」）编码在 `tools/reference_manager.py::REQUIRED_QUOTA`
-与 `agents/literature_search.py::QUOTA` 两处，数值一致：
+目标 ≥200 篇，7 类来源配额（作业「参考文献来源建议」）编码在 `tools/reference_manager.py::REQUIRED_QUOTA`
+与 `agents/literature_search.py::QUOTA` 两处，数值一致。2026-12-06 完成数据补齐后，**七类缺口全部为 0**：
 
 | 来源类型 | 目标 | **实际入库** | 说明 |
 |---|---|---|---|
-| 期刊会议 | 80 | **131** | 承接了其他类的缺口（+51） |
-| 综述 | 30 | **16** | 不足，缺口 14 已调配 |
-| 标准 | 20 | **15** | AI 标准供给有限（ISO/IEC SC 42、NIST、IEEE 共 15 条） |
-| 中文核心 | 30 | **0** | **待你手动导入**（`data/inbox/`，见下） |
-| 白皮书 | 20 | **18** | 厂商技术报告/系统卡 + 治理框架 16 条 + 检索补 2 条 |
+| 期刊会议 | 80 | **136** | 承接其他类的历史缺口（+56），保留真实检索结果不删除 |
+| 综述 | 30 | **30** | 原 14 + Crossref 综述采集 16（口径见 `data/curated/surveys.json` 的 `query_log`） |
+| 标准 | 20 | **20** | ISO/IEC SC 42 系列 + NIST AI RMF/600-1 + IEEE + GB/T 41867，共 20 条 |
+| 中文核心 | 30 | **30** | 知网 CSV 导入（`data/inbox/zhiwang30.csv`，`origin=manual`） |
+| 白皮书 | 20 | **20** | 策展 18 + 新增 2（AI Index 2025、信通院《人工智能白皮书（2022年）》） |
 | 专著 | 10 | **10** | Crossref `type:book-chapter` 定向补检 |
-| 预印本 | 10 | **10** | arXiv |
-| **合计** | **200** | **200**（+9 种子 = 209） | |
+| 预印本 | 10 | **14** | arXiv（超配 4，不删真实结果） |
+| **合计** | **200** | **260** | 缺口 **0** |
 
-### 10.1 配额调整原因（需同步写进综述「文献来源说明」）
+### 10.1 补齐路径（四步，可离线复现）
 
-1. **中文核心 30 篇 = 0（如实留空）**：知网/万方元数据受机构授权约束，脚本化抓取既不合规也不稳定。
-   代码只提供**手动导入接口**：把知网导出的 CSV/BibTeX 放进 `data/inbox/`，运行
-   `python -m tools.manual_import`（支持中英文列名、UTF-8/GBK、缺 DOI 不报错）。导入后
-   `source_type=中文核心`，配额缺口会自动收窄，重跑检索即可把名额还给其他类。
-2. **标准 20 → 15**：ISO/IEC JTC 1/SC 42 系列 + NIST AI RMF/生成式画像 + IEEE 7010 等可核验条目共 15 条，
-   不为了凑数编造标准号（策展条目里 `verified=0` 的表示「编号/年份待答辩前人工核对」）。
-3. **缺口分摊**：标准缺 5、白皮书缺 2、综述缺 14、中文核心缺 30，合计 51 篇，按约定全部摊到
-   **期刊会议（+51）**，若期刊会议供给不足则继续摊到**预印本**（`OVERFLOW_ORDER`）。
-   摊派逻辑在 `_select_by_quota()`，每次运行都在报告 `redistribution` 里留痕。
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| 1. 中文核心 | `python -m tools.manual_import` | 30 篇；知网双语表头 `Title-题名` 直接可读，重复表头行自动跳过 |
+| 2. 综述类 | `python scripts/curate_from_crossref.py --target 16` | 16 条 Crossref 真实记录 → `data/curated/surveys.json`（含检索式与命中数，可复算） |
+| 3. 标准/白皮书 | 编辑 `data/curated/{standards,whitepapers}.json` | 标准 +5、白皮书 +2（`verified=0` 表示编号/年份待答辩前人工核对） |
+| 4. 写库 + 报表 | `python scripts/seed_curated.py && python scripts/quota_report.py --write` | 幂等写库（按 DOI/标题去重），重生成 `docs/quota-report.md` |
+
+> 为什么不为了对齐建议值删文献：期刊会议/预印本的「超配」来自真实检索结果，删掉等于丢证据；
+> 综述正文实际引用 200 个编号，配额表如实展示「超配」列（见 §15.2）。
 
 ### 10.2 检索链路与数据源降级（step 5 实测）
 
@@ -683,10 +687,10 @@ Artifact kind：`plan.execution` / `search.records` / `search.coverage` / `stats
              ├─ arXiv（预印本）─── ✅ 53 条
              └─ Crossref（补充主力）✅ 748 条
 9 篇种子 ─── OpenCitations 前向/后向引用 DOI（12 + 3）→ arXiv id_list 批量 + Crossref 逐条解析
-策展目录 ─── data/curated/standards.json(15) + whitepapers.json(16)
-中文导入 ─── data/inbox/*.csv|*.bib（当前为空，「中文核心 0 篇」是真实状态）
+策展目录 ─── data/curated/standards.json(20) + whitepapers.json(18) + surveys.json(16)
+中文导入 ─── data/inbox/zhiwang30.csv（30 篇已导入，origin=manual）
       ↓ 去重（DOI/标题，策展与手动优先）
-      ↓ 配额选片 → 分配 ref_no（种子 1–9，新增 10–209）→ 写 SQLite
+      ↓ 配额选片 → 分配 ref_no（种子 1–9，step 5 新增 10–209，step 8 补齐 210–260）→ 写 SQLite
       ↓ data/retrieval/report-<时间>.json（候选 833 → 选中 200；本次 56 次响应全部命中磁盘缓存）
 ```
 
@@ -711,7 +715,7 @@ Artifact kind：`plan.execution` / `search.records` / `search.coverage` / `stats
 | MCP 工具层 | `tools/`（6 个工具：`academic_search` `pdf_parse` `reference_manager` `library_query` `library_stats` `citation_rules`） | **step 6 完成**（运行中真实调用 `library_query`/`library_stats`/`citation_rules`，落 `tool.called`） |
 | 轨迹账本（不可篡改、可追溯） | `ledger/sqlite_store.py` + `ledger/recorder.py` + `ledger/verify.py` | **step 6 完成**（SQLite 追加式哈希链 + CLI 校验 + 篡改演示） |
 | 版本化产物 | `ledger/artifacts.py` + `data/artifacts/<run>/` | **step 6 完成**（14 个产物版本/次，`survey.draft` 与 `validation.report` 均 v1→v2） |
-| 文献表 200 篇规模 | `backend/db.py` + `agents/literature_search.py` | **step 5 完成**（209 篇真实元数据，187 篇有 DOI） |
+| 文献表 260 篇规模 | `backend/db.py` + `agents/literature_search.py` | **step 5 完成** 200 篇检索 + **step 8 完成** 补齐 60 篇（见 §10） |
 | 引用校验（真实/格式/可追溯） | `agents/citation_validation_agent.py` | **step 6 完成**（`citation_rules` 规则引擎 + 报告产物） |
 | 综述 ≥5 页、≥200 引用 | `agents/survey_writing.py` + 配额表 | **step 6 达成下限 / step 7 可接 LLM**：模板模式 14000+ 字（≈14 页）、200/200 篇覆盖；配 Key 后逐节生成（`llm_sections` 标注哪几节真的用了模型） |
 | LLM 接入（模型设置 → 计划/正文） | `llm/client.py`、`llm/planner.py`、`agents/base.py::ask_llm` | **step 7 完成**（无 Key 自动退回模板；`model.called` 只记指纹） |
@@ -727,15 +731,16 @@ Artifact kind：`plan.execution` / `search.records` / `search.coverage` / `stats
 | ~~step 4~~ | ~~前后端联调 + WebSocket 事件流~~ | **已完成**：`src/api/client.ts`、`hooks/useWorkspace.ts`、`backend/events.py` |
 | ~~step 5~~ | ~~真实检索：多源降级 + 滚雪球 + 去重，补 200 篇与来源配额~~ | **已完成**：`tools/academic_search.py`、`tools/manual_import.py`、`agents/literature_search.py`、`data/curated/` |
 | ~~step 6~~ | ~~编排落库：真派发 + 哈希链账本 + Timeline 接账本 + 版本化产物~~ | **已完成**：`agents/orchestrator.py`、`ledger/sqlite_store.py`、`ledger/artifacts.py`、`backend/bridge.py`、`tests/test_ledger.py` |
-| step 5b | 你导入 30 篇中文核心（`data/inbox/`）后重跑 `--limit 220`，中文核心缺口归零 | `python -m tools.manual_import` → `python -m agents.literature_search --limit 220` |
+| ~~step 5b~~ | ~~导入 30 篇中文核心后重跑检索~~ | **已由 step 8 完成**：`python -m tools.manual_import` + `scripts/seed_curated.py`（中文核心 30/30、缺口 0） |
 | ~~step 7~~ | ~~接 LLM + 模型设置弹窗 + 导出 + Docker 一键部署~~ | **已完成**：`llm/`、`llm/planner.py`、`agents/base.py::ask_llm`、`survey_writing._compose_with_llm`、`frontend/src/components/LLMSettingsDialog.tsx`、`backend/main.py::export_survey`、`docker-compose.yml` + 两个 Dockerfile + `frontend/nginx.conf` |
-| 后续（未开始） | DOCX/PDF 排版、`data_analysis` 真聚类与图表、`method_design` 抽取式改造、K8s | `data_analysis.py::run`（`PLACEHOLDER`）、`method_design.py` |
+| ~~step 8~~ | ~~数据补齐：知网中文核心 30 + 综述 16 + 标准 5 + 白皮书 2；摘要关键词 + 六章编号 + RIS 导出~~ | **已完成**：`tools/manual_import.py`（双语表头）、`scripts/curate_from_crossref.py`、`scripts/seed_curated.py`、`agents/method_design.py::SECTION_TEMPLATE`、`agents/survey_writing.py::_keywords/_ris`、`backend/main.py::export_survey` |
+| 后续（未开始） | DOCX/PDF 排版、`data_analysis` 真聚类与图表、`method_design` 抽取式改造、K8s、Skills/工具面板/Markdown 渲染（见 `docs/PLAN-作业2差距与开发计划.md` D2–D5） | `data_analysis.py::run`（`PLACEHOLDER`）、`frontend/src/panels/RightPanel.tsx` |
 
 ### 12.1 step 6 验收清单（本地已逐项实测）
 
 | # | 操作 | 期望 |
 |---|---|---|
-| 1 | `uvicorn backend.main:app --port 8000` + `cd frontend && pnpm dev` | 顶栏「事件流已连接 / live 数据」，左栏 209 篇 |
+| 1 | `uvicorn backend.main:app --port 8000` + `cd frontend && pnpm dev` | 顶栏「事件流已连接 / live 数据」，左栏 260 篇 |
 | 2 | 浏览器点顶栏 **「计划审批」** | 计划卡片从「待审批」变「运行中」，5 步依次 运行中 → 完成；顶栏进度 0/5 → 5/5 |
 | 3 | 看右栏 Timeline | 约 53 条事件滚动，`plan.step.scheduled → agent.started → tool.called → artifact.created → agent.finished`，末尾 `run.finished` 摘要含「链校验 OK」 |
 | 4 | 看右栏 Artifact | 14 个版本化产物，`survey.draft` v1→v2、`validation.report` v1→v2、`refs.bib` 等 |
@@ -832,7 +837,8 @@ open http://localhost:8080
 - **同源单端口**：浏览器只访问 8080，REST 走 `/api/*`，WS 走 `ws://localhost:8080/api/ws/timeline`，
   由 `frontend/src/api/client.ts` 的 `window.__AI4S_API_BASE__` / `VITE_API_BASE` 解析（相对基址会自动拼绝对 WS 地址）；
 - **数据持久化**：`./data:/app/data`，文献库 + 账本 + 产物都在宿主机，`down` 后 `up` 数据仍在；
-- **端口冲突**：`AI4S_WEB_PORT=8090 docker compose up -d`（本机实测 8080 被别的服务占用，用 8090 验证通过）；
+- **端口冲突**：`AI4S_WEB_PORT=8090 docker compose up -d`（本机实测 8080 曾被别的服务占用，换 8090 验证通过；
+  2026-12-06 重建后 8080 已释放，两条命令都实测过）；
 - **离线构建**：`docker compose build` 若因 Docker Hub 限流失败，把两个 Dockerfile 的 `FROM` 换成机器上已有的
   tag（`python:3.14-slim` / `node:24-alpine` / `nginx:1.28-alpine`）即可。
 
@@ -844,7 +850,7 @@ ai4s-backend   Up (healthy)  0.0.0.0:8000->8000/tcp
 ai4s-frontend  Up (healthy)  0.0.0.0:8090->80/tcp
 
 $ curl -s localhost:8090/api/healthz
-{"status":"ok","version":"0.7.0-step7","papers":209,"db":"/app/data/ai4s.db",...}
+{"status":"ok","version":"0.7.0-step7","papers":260,"db":"/app/data/ai4s.db",...}
 
 $ curl -s -o out.zip -w "%{http_code} %{size_download}\n" "localhost:8090/api/export"
 200 63221
@@ -865,6 +871,7 @@ $ node scripts/capture-step7.mjs   # APP_URL=http://127.0.0.1:8090/ MOCK_LLM=0
 | --- | --- |
 | `survey.draft.md` | 综述正文最新版（含 `[n]` 引用与文献索引） |
 | `references.bib` | 200 篇 BibTeX（citekey 唯一，可直接进 LaTeX/Zotero） |
+| `references.ris` | 200 篇 RIS（EndNote/Zotero 直接导入；作业 §5 要求「BibTeX **或** RIS」，两份都给） |
 | `validation-report.json` | 引用校验报告（通过/未解析/格式问题逐条） |
 | `validation-stats.json` | 按规则码的计数 |
 | `search-records.json` | 检索中间产物（每篇的来源与筛选依据） |
@@ -901,4 +908,4 @@ $ node scripts/capture-step7.mjs   # APP_URL=http://127.0.0.1:8090/ MOCK_LLM=0
 | 5 | 点「再次运行」 | 计划与步骤回到 idle，按钮回「等待需求」 | ✅ |
 | 6 | 点「导出综述」 | 下载 zip，`manifest.json` 里 `chain_ok=true` | ✅ 59.9 KB / 12 文件 |
 | 7 | `docker compose up -d --build` | 8080（或 `AI4S_WEB_PORT`）打开即用，`/api/*` 与 `/api/ws/*` 均通 | ✅ 8090 实测（截图 + WS snapshot） |
-| 8 | `python scripts/quota_report.py` | 输出 §10 同款报表，缺口 51 篇如实列出 | ✅ |
+| 8 | `python scripts/quota_report.py` | 输出 §10 同款报表，260 篇、七类缺口 0（超配项如实标出） | ✅ |

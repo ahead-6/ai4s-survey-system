@@ -412,7 +412,7 @@ def retrieve(
 
     # ---------------------------------------------------------------- 3. 策展目录
     if use_curated:
-        for name in ("standards.json", "whitepapers.json"):
+        for name in ("surveys.json", "standards.json", "whitepapers.json"):
             path = CURATED_DIR / name
             if path.exists():
                 curated = load_curated(path)

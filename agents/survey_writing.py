@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, ClassVar, Mapping
 
@@ -38,6 +39,23 @@ PAPERS_PER_SECTION = 8
 CHARS_PER_PAGE = 1000
 
 _CITE = re.compile(r"\[(\d+)\]")
+
+#: 关键词候选池（作业2 §5 要求「摘要 + 关键词」）。中文文献用中文术语，英文文献用英文术语计频，
+#: 但**统一输出中文标签**，保证中文综述的关键词读起来一致；前两个固定为主题骨架词。
+KEYWORD_CANDIDATES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("思维链", ("思维链", "chain-of-thought", "chain of thought", "cot")),
+    ("推理", ("推理", "reasoning")),
+    ("压缩", ("压缩", "compress", "compression")),
+    ("蒸馏", ("蒸馏", "distill", "distillation")),
+    ("剪枝", ("剪枝", "prun", "pruning")),
+    ("量化", ("量化", "quantiz", "quantization")),
+    ("智能体", ("智能体", "agent")),
+    ("评测", ("评测", "evaluation", "benchmark")),
+    ("长程上下文", ("长程上下文", "long-horizon", "long context", "context window")),
+    ("检索增强", ("检索增强", "retrieval-augmented", "retrieval augmented", "rag")),
+    ("隐空间", ("隐空间", "latent")),
+)
+KEYWORD_HEAD: tuple[str, ...] = ("思维链压缩", "大语言模型")
 
 
 @registry.register
@@ -52,7 +70,7 @@ class SurveyWritingAgent(BaseAgent):
         summary="按提纲分节撰写综述，逐段绑定引用证据，消费校验报告完成修订并导出终稿。",
         capabilities=("section_writing", "citation_binding", "cross_reference", "revision", "format_export"),
         consumes=("outline", "search.screened", "validation.report"),
-        produces=("survey.draft", "survey.final", "refs.bib"),
+        produces=("survey.draft", "survey.final", "refs.bib", "refs.ris"),
         tools=("pdf_parse", "reference_manager", "library_query"),
         required_inputs=("outline",),
         max_retries=1,
@@ -106,6 +124,7 @@ class SurveyWritingAgent(BaseAgent):
             generator = "rule-template（真实文献元数据 + [ref_no] 引用占位，未配置 LLM）"
 
         bibtex = self._bibtex(records)
+        ris = self._ris(records)
         chars = len(markdown)
         pages = round(chars / CHARS_PER_PAGE, 1)
 
@@ -125,6 +144,7 @@ class SurveyWritingAgent(BaseAgent):
             metadata={"chars": chars, "pages": pages, "citations": len(citations), "generator": generator},
         )
         self.save_artifact("refs.bib", bibtex, ext="bib", metadata={"entries": len(records)})
+        self.save_artifact("refs.ris", ris, ext="ris", metadata={"entries": len(records), "format": "RIS"})
 
         target_pages = int(task.inputs.get("target_pages") or 6)
         note = f"草稿 {chars} 字（约 {pages} 页）、{len(citations)} 个引用标记 → {stored['path']}"
@@ -133,7 +153,7 @@ class SurveyWritingAgent(BaseAgent):
         if pages < target_pages:
             note += f"；篇幅未达 {target_pages} 页，需在 P7 扩充论证"
         return AgentResult.ok(
-            {"survey.draft": draft, "refs.bib": bibtex},
+            {"survey.draft": draft, "refs.bib": bibtex, "refs.ris": ris},
             notes=note,
             metrics={"chars": float(chars), "citations": float(len(citations)), "pages": float(pages)},
         )
@@ -350,7 +370,7 @@ class SurveyWritingAgent(BaseAgent):
         lines.append(f"- 正文引用标记：{len(citations)} 处，去重后 **{len(unique)}** 个编号")
         lines.append(f"- 覆盖文献库条目：{sum(1 for n in unique if n in by_ref)} / {len(by_ref)}")
         lines.append("")
-        return "\n".join(lines), unique
+        return self._insert_keywords("\n".join(lines), self._keywords(records)), unique
 
     # ------------------------------------------------------------------ LLM 成文
     #: 每节投喂给模型的候选文献条数（太多会稀释，太少写不出综述感）
@@ -446,8 +466,6 @@ class SurveyWritingAgent(BaseAgent):
             ]
             body = ""
             if candidates:
-                import json
-
                 prompt = json.dumps(
                     {
                         "综述主题": track,
@@ -495,7 +513,7 @@ class SurveyWritingAgent(BaseAgent):
         lines.append(f"- 覆盖文献库条目：{sum(1 for n in unique if n in by_ref)} / {len(by_ref)}")
         lines.append(f"- LLM 成文小节：{llm_sections} / {len(pools)}")
         lines.append("")
-        return "\n".join(lines), unique, llm_sections, len(pools)
+        return self._insert_keywords("\n".join(lines), self._keywords(records)), unique, llm_sections, len(pools)
 
 
     def _commentary(self, focus: str, count: int, ranked: list[dict[str, Any]]) -> str:
@@ -505,8 +523,78 @@ class SurveyWritingAgent(BaseAgent):
         venues = len({str(r.get('venue') or '').strip() for r in ranked if r.get("venue")})
         return (
             f"**小结**：{focus}方向共 {count} 篇，年份跨度 {span}，覆盖 {venues} 个 venue。"
-            "现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 7 节评测部分要讨论的核心问题。"
+            "现有工作在压缩率与精度损失的权衡上缺少统一口径，这正是第 4 章评测部分要讨论的核心问题。"
         )
+
+    # ------------------------------------------------------------------ 关键词与 RIS
+    def _keywords(self, records: list[dict[str, Any]], *, limit: int = 6) -> list[str]:
+        """从文献标题/备注里出现频次最高的术语中挑关键词（确定性、不调用模型）。"""
+        blob = " ".join(f"{r.get('title') or ''} {r.get('note') or ''}" for r in records).lower()
+        scored: list[tuple[int, int, str]] = []
+        for index, (label, patterns) in enumerate(KEYWORD_CANDIDATES):
+            hits = sum(blob.count(pattern.lower()) for pattern in patterns)
+            if hits > 0:
+                scored.append((hits, index, label))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        picked = [label for _, _, label in scored[: max(0, limit - len(KEYWORD_HEAD))]]
+        keywords: list[str] = []
+        for word in (*KEYWORD_HEAD, *picked):
+            if word not in keywords:
+                keywords.append(word)
+        return keywords[:limit]
+
+    def _insert_keywords(self, markdown: str, keywords: list[str]) -> str:
+        """把「关键词」行插到摘要小节之后（没有摘要节时退化为插在导语块引用之后）。"""
+        if not keywords:
+            return markdown
+        line = f"**关键词：** {'；'.join(keywords)}"
+        lines = markdown.split("\n")
+        heading_index = next(
+            (i for i, text in enumerate(lines) if text.startswith("## ") and "摘要" in text), None
+        )
+        if heading_index is None:
+            insert_at = 1
+            for index, text in enumerate(lines[:8]):
+                if text.startswith(">"):
+                    insert_at = index + 1
+            lines[insert_at:insert_at] = ["", line]
+            return "\n".join(lines)
+        end_index = next(
+            (i for i in range(heading_index + 1, len(lines)) if lines[i].startswith("## ")), len(lines)
+        )
+        lines[end_index:end_index] = ["", line, ""]
+        return "\n".join(lines)
+
+    def _ris(self, records: list[dict[str, Any]]) -> str:
+        """参考文献 RIS（作业2 §5：BibTeX **或** RIS，这里两份都给）。"""
+        entries: list[str] = []
+        for record in records:
+            ref_no = record.get("ref_no")
+            if ref_no is None:
+                continue
+            source_type = str(record.get("source_type") or "")
+            ty = "STANDARD" if source_type == "标准" else ("GEN" if source_type == "白皮书" else "JOUR")
+            fields = [("TY", ty), ("ID", f"ref{int(ref_no)}"), ("TI", str(record.get("title") or ""))]
+            for author in _author_list(record)[:8]:
+                fields.append(("AU", author))
+            if record.get("year"):
+                fields.append(("PY", str(record["year"])))
+            if record.get("venue"):
+                fields.append(("JO" if ty == "JOUR" else "PB", str(record["venue"])))
+            if record.get("doi"):
+                fields.append(("DO", str(record["doi"])))
+            if record.get("url"):
+                fields.append(("UR", str(record["url"])))
+            abstract = re.sub(r"\s+", " ", str(record.get("abstract") or "")).strip()
+            if abstract:
+                fields.append(("AB", abstract[:800]))
+            fields.append(("ER", ""))
+            block: list[str] = []
+            for name, value in fields:
+                # RIS 规范里 ``ER  - `` 保留行尾空格；其余行去掉多余空白
+                block.append("ER  - " if name == "ER" else f"{name}  - {value}".rstrip())
+            entries.append("\n".join(block))
+        return "\n\n".join(entries) + "\n"
 
     def _bibtex(self, records: list[dict[str, Any]]) -> str:
         """参考文献 BibTeX：优先用库里已生成的 ``bibtex`` 字段，保证与文献表一致。"""
@@ -528,12 +616,27 @@ def _short_title(record: dict[str, Any]) -> str:
     return title if len(title) <= 90 else title[:87] + "…"
 
 
+def _author_list(record: dict[str, Any]) -> list[str]:
+    """作者字段可能是 list，也可能是 DB 里的 JSON 文本（``["A", "B"]``）或分号串。"""
+    authors = record.get("authors") or []
+    if isinstance(authors, str):
+        text = authors.strip()
+        if text.startswith("["):
+            try:
+                authors = json.loads(text)
+            except json.JSONDecodeError:
+                authors = [text]
+        else:
+            authors = [part.strip() for part in re.split(r"[;；,，]| and ", text) if part.strip()]
+    return [str(author).strip() for author in authors if str(author).strip()]
+
+
 def _author_of(record: dict[str, Any]) -> str:
     """第一作者姓氏（中文姓名保留全名），供「X 等提出…」句式。"""
-    authors = record.get("authors") or []
+    authors = _author_list(record)
     if not authors:
         return "佚名"
-    first = str(authors[0]).strip()
+    first = authors[0]
     if re.search(r"[\u4e00-\u9fff]", first):
         return first
     parts = first.split()

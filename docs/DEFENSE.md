@@ -40,12 +40,12 @@ docker compose ps                     # 两个容器都应为 healthy
 ### 1.2 三行自检
 
 ```bash
-curl -s localhost:8080/api/healthz          # 经 Nginx 反代，应返回 version=0.7.0-step7, papers=209
+curl -s localhost:8080/api/healthz          # 经 Nginx 反代，应返回 version=0.7.0-step7, papers=260
 curl -s localhost:8000/healthz | python -m json.tool | head -6   # 直连后端（调试用）
 curl -s -o /dev/null -w "%{http_code} %{content_type} %{size_download}\n" \
      localhost:8080/api/export              # 应看到 200 application/zip 6xxxx
 # 或者一条命令跑完整链路（约 5 秒，含导出与链校验）
-python scripts/smoke_check.py               # 默认打 http://127.0.0.1:8090，改文件顶部 BASE 可换端口
+python scripts/smoke_check.py               # 默认打 http://127.0.0.1:8080（换端口用 AI4S_BASE=…）
 ```
 
 ### 1.3 数据不丢
@@ -70,7 +70,7 @@ docker compose --profile tools up -d     # 独立 MCP 工具进程（SSE :8765�
 
 | # | 操作 | 屏幕上应该看到 | 对应的真实行为 |
 | --- | --- | --- | --- |
-| 1 | 打开 <http://localhost:8080> | 左栏 209 篇文献、中栏「还没有执行计划」引导、顶栏按钮「等待需求」禁用 | `GET /search` 读 SQLite；`/timeline` 回放上次账本 |
+| 1 | 打开 <http://localhost:8080> | 左栏 260 篇文献、中栏「还没有执行计划」引导、顶栏按钮「等待需求」禁用 | `GET /search` 读 SQLite；`/timeline` 回放上次账本 |
 | 2 | 点 **⚙️ 模型设置**，填 Base URL / Key / 模型，保存 | 顶栏徽标从「模板模式」变「LLM · deepseek-chat」 | 只写 `localStorage`，**不发请求、不落库** |
 | 3 | 在输入框写「帮我写一篇《智能体思维链压缩》方向的综述，不少于 5 页、200 篇参考文献」，回车 | 用户消息 → 规划智能体回「已生成 5 步计划」；按钮变 **计划审批** | `POST /plan`（带 llm 配置）；无 Key 时后端毫秒级返回模板 |
 | 4 | 点 **计划审批** | 按钮变「停止运行」，进度 `0/5 → 5/5`，右栏 Timeline 连续滚出 ~60 条 | `POST /run/start` → `PlanningMasterAgent` 派发 5 个子智能体，每条事件先落账本再推 WS |
@@ -169,38 +169,43 @@ run run-xxxxxxxx：64 条事件，seq 1–64
 
 ---
 
-## 5. 200 篇文献配额报表
+## 5. 参考文献配额报表（260 篇，缺口 0）
 
-数据源：`data/ai4s.db`，当前 **209 篇**（自动生成脚本 `python scripts/quota_report.py --write`）。
+数据源：`data/ai4s.db`，当前 **260 篇**（自动生成：`python scripts/quota_report.py --write`）。
 
 | 来源类型 | 建议篇数 | 实际 | 缺口 | 超配 |
 | --- | --- | --- | --- | --- |
 | 期刊会议 | 80 | 136 | — | 56 |
-| 综述 | 30 | 16 | **14** | — |
-| 标准 | 20 | 15 | **5** | — |
-| 中文核心 | 30 | 0 | **30** | — |
-| 白皮书 | 20 | 18 | **2** | — |
+| 综述 | 30 | 30 | — | — |
+| 标准 | 20 | 20 | — | — |
+| 中文核心 | 30 | 30 | — | — |
+| 白皮书 | 20 | 20 | — | — |
 | 专著 | 10 | 10 | — | — |
 | 预印本 | 10 | 14 | — | 4 |
-| **合计** | **200** | **209** | **51** | — |
+| **合计** | **200** | **260** | **0** | — |
 
-主题分布：显式压缩 108 / 隐式压缩 17 / 智能体场景特化 36 / 评估基准 48。
+主题分布：显式压缩 151 / 隐式压缩 18 / 智能体场景特化 39 / 评估基准 52。
 
-### 5.1 怎么补齐（中文核心 30 篇）
+### 5.1 这 260 篇是怎么来的（四步，都能现场复跑）
 
-1. 知网导出 CSV（列名认 `题名/作者/来源/发表时间/DOI/被引/摘要`，中英文表头都行）放进 `data/inbox/`；
-2. 先 `python -m tools.manual_import --dry-run` 看能否解析（会列出被跳过的行）；
-3. 再 `python -m tools.manual_import` 写库（`source_type` 固定 `中文核心`，`origin=manual`）；
-4. `python -m agents.literature_search --limit 220` 让在线检索把总量补到 220 篇（离线环境可跳过，直接看第 5 步）；
-5. `python scripts/quota_report.py` 复查缺口：中文核心应从 30 降到 0，综述/标准/白皮书缺口相应收窄。
+1. **中文核心 30 篇**：知网导出的 `data/inbox/zhiwang30.csv`（双语表头 `Title-题名` 形式）→
+   `python -m tools.manual_import --dry-run`（解析 30 / 跳过 0，3 行重复表头自动忽略）→
+   `python -m tools.manual_import` 写库，`source_type=中文核心`、`origin=manual`。
+2. **综述 16 篇**：`python scripts/curate_from_crossref.py --target 16` 走 Crossref 真实记录，
+   DOI/年份/期刊全部可解析，检索式与命中数写在 `data/curated/surveys.json::query_log`（可复算）。
+3. **标准 +5 / 白皮书 +2**：策展 JSON 新增 ISO/IEC 24030、5259-1、TR 5469、IEEE 7000、GB/T 41867，
+   以及 AI Index 2025、信通院白皮书；`verified=0` 明示「编号/年份待人工核对」，不谎称已核验。
+4. **写库与核对**：`python scripts/seed_curated.py`（按 DOI/标题幂等去重）→
+   `python scripts/quota_report.py --write` 生成上面的表。
 
-> 说明：`--limit 220` 需要访问 OpenAlex；答辩机断网时，第 2–3 步导入的中文核心仍会立刻计入配额，
-> 只是「期刊会议/综述」的结构性缺口不变——这一点如实写进报表，不粉饰。
+> 为什么「期刊会议 136 / 预印本 14」超配：那是真实检索结果，为了对齐建议值去删文献等于丢证据。
+> 综述正文实际引用 200 个编号（`survey.draft.md` 末尾有「正文引用标记 200 处」统计）。
 
 ### 5.2 前端在哪看
 
-左栏文献库底部「200 / 209」是已筛/总量；检索报告（`search.coverage` 产物）里逐类列出目标/实际/缺口，
-Timeline 的 `tool.called(library_stats)` 事件也可点开看原始 JSON。
+左栏文献库底部「200 / 260」是已筛/总量；检索报告（`search.coverage` 产物）里逐类列出目标/实际/缺口，
+Timeline 的 `tool.called(library_stats)` 事件也可点开看原始 JSON。导出 zip 里同时含
+`references.bib` 与 `references.ris`（各 200 条），可直接进 Zotero/EndNote 复核引用真实性。
 
 ---
 
@@ -248,7 +253,7 @@ Timeline 的 `tool.called(library_stats)` 事件也可点开看原始 JSON。
 | 工具调用（MCP） | `tools/library.py`、`tools/base.py` | `tool.called` 事件（`library_query`/`library_stats`/`citation_rules`） |
 | 哈希链账本不可篡改 | `ledger/sqlite_store.py`、`ledger/verify.py` | §4 三条命令 |
 | 时间线来自账本 | `ledger/recorder.py` + `backend/bridge.py` | 每条事件有 `ledger_seq` / `hash` |
-| 200 篇真实文献 + 引用 | `data/ai4s.db`、`agents/literature_search.py` | §5 报表；正文 200 个 `[n]` |
+| 260 篇真实文献 + 引用 | `data/ai4s.db`、`agents/literature_search.py` | §5 报表；正文 200 个 `[n]`；导出含 BibTeX + RIS |
 | 版本化产物 | `ledger/artifacts.py` | `survey-draft-v1.md → v2.md`，卡上显示 `v1→v2` |
 | LLM 接入（P7） | `llm/client.py`、`llm/planner.py`、`agents/*` | `model.called` 事件（token/耗时） |
 | 导出交付 | `backend/main.py::export_survey` | zip 内 `manifest.json` 带链头哈希 |

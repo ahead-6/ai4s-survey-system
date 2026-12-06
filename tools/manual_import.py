@@ -33,29 +33,64 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 INBOX_DIR = REPO_ROOT / "data" / "inbox"
 
 #: 列名别名（知网 / 万方 / Zotero 导出的常见写法）
+#:
+#: 知网「导出/参考文献」直接给出的表头是**双语**形式：``Title-题名``、``Author-作者``、
+#: ``Source-文献来源``、``Year-年``、``DOI-DOI``、``Summary-摘要``、``Keyword-关键词``、
+#: ``Organ-单位``、``SrcDatabase-来源库``。``_header_variants()`` 会把 ``-`` 两侧拆开分别登记，
+#: 因此下面这些别名对双语表头和纯中文表头都成立。
 CSV_ALIASES: dict[str, tuple[str, ...]] = {
     "title": ("题名", "标题", "篇名", "title", "Title"),
     "authors": ("作者", "责任者", "author", "authors", "Author"),
-    "venue": ("来源", "期刊", "刊名", "文献来源", "journal", "venue", "source"),
+    "venue": ("来源", "期刊", "刊名", "文献来源", "journal", "venue", "source", "Source"),
     "year": ("年", "年份", "发表时间", "出版年", "year", "Year"),
     "doi": ("DOI", "doi", "Doi"),
     "url": ("网址", "链接", "url", "URL"),
-    "abstract": ("摘要", "abstract", "Abstract"),
+    "abstract": ("摘要", "abstract", "Abstract", "Summary"),
     "citation_count": ("被引", "被引频次", "引用频次", "cited", "citation_count"),
     "category": ("分类", "category", "主题"),
+    "keywords": ("关键词", "关键字", "keyword", "keywords", "Keyword"),
+    "database": ("来源库", "数据库", "SrcDatabase", "database", "DB"),
 }
 
 
-def _pick(row: dict[str, str], field: str) -> str:
+def _header_variants(key: str) -> list[str]:
+    """``Title-题名`` → ``['Title-题名', 'Title', '题名']``（双语表头拆开登记）。"""
+    key = (key or "").strip()
+    if not key:
+        return []
+    variants = [key]
+    if "-" in key:
+        for part in key.split("-"):
+            part = part.strip()
+            if part and part not in variants:
+                variants.append(part)
+    return variants
+
+
+def _normalize_row(row: dict[str, Any]) -> dict[str, Any]:
+    """把一行数据摊平成 ``{小写列名: 值}``，让双语表头与大小写差异都能命中。"""
+    normalized: dict[str, Any] = {}
+    for key, value in (row or {}).items():
+        if key is None:
+            continue
+        for variant in _header_variants(str(key)):
+            normalized.setdefault(variant.strip().lower(), value)
+    return normalized
+
+
+def _is_repeated_header(title: str, row: dict[str, Any]) -> bool:
+    """知网 CSV 每隔若干行会重复一次表头，这类行不是文献。"""
+    if title.endswith("-题名") or title.lower() == "title":
+        return True
+    return any(str(value).strip() == "Year-年" for value in (row or {}).values())
+
+
+def _pick(row: dict[str, Any], field: str) -> str:
     for alias in CSV_ALIASES[field]:
-        if alias in row and str(row[alias]).strip():
-            return str(row[alias]).strip()
-    # 退一步做大小写/空格不敏感的匹配
-    lowered = {key.strip().lower(): value for key, value in row.items()}
-    for alias in CSV_ALIASES[field]:
-        value = lowered.get(alias.lower())
-        if value and str(value).strip():
-            return str(value).strip()
+        for variant in _header_variants(alias):
+            value = row.get(variant.lower())
+            if value is not None and str(value).strip():
+                return str(value).strip()
     return ""
 
 
@@ -91,16 +126,28 @@ def parse_csv(path: Path) -> tuple[list[RetrievedPaper], list[str]]:
     reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
     papers: list[RetrievedPaper] = []
     skipped: list[str] = []
+    repeated_headers = 0
 
-    for line_no, row in enumerate(reader, start=2):
+    for line_no, raw_row in enumerate(reader, start=2):
+        row = _normalize_row(raw_row)
         title = _pick(row, "title")
+        if _is_repeated_header(title, raw_row):
+            repeated_headers += 1
+            continue
         if not title:
             skipped.append(f"第 {line_no} 行缺标题")
             continue
         venue = _pick(row, "venue")
         abstract = _pick(row, "abstract")
         doi = _pick(row, "doi").replace("https://doi.org/", "").lower()
+        keywords = _pick(row, "keywords").replace(";;", ";").replace("；", ";").strip(" ;")
+        database = _pick(row, "database")
         external_id = "cnki-" + hashlib.sha1(title.encode()).hexdigest()[:10]
+        notes = ["知网/万方手动导入"]
+        if database:
+            notes.append(f"来源库={database}")
+        if keywords:
+            notes.append(f"关键词={keywords}")
         papers.append(
             RetrievedPaper(
                 external_id=external_id,
@@ -116,9 +163,11 @@ def parse_csv(path: Path) -> tuple[list[RetrievedPaper], list[str]]:
                 language="zh",
                 citation_count=int(re.sub(r"\D", "", _pick(row, "citation_count")) or 0),
                 origin="manual",
-                note="知网/万方手动导入",
+                note="；".join(notes),
             )
         )
+    if repeated_headers:
+        skipped.append(f"重复表头行 {repeated_headers} 行（已忽略，不计入跳过）")
     return papers, skipped
 
 

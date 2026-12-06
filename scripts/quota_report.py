@@ -64,8 +64,11 @@ def build() -> str:
         "- 「建议篇数」来自作业要求的来源结构（期刊会议为主，综述/标准/白皮书/专著/中文核心为辅），"
         "定义在 `agents/literature_search.py::QUOTA`，代码与报表同源，不会两处不一致。",
         "- 缺口项会在检索覆盖度报告里以 `quota` 段落逐项列出，并在前端「文献库 / 覆盖度」中显示。",
-        "- 补齐方式：把知网 CSV 放进 `data/inbox/` → `python -m tools.manual_import` → "
-        "`python -m agents.literature_search --limit 220`（或只重跑检索合并）。",
+        "- 补齐方式（离线可复现）：知网 CSV 放进 `data/inbox/` → `python -m tools.manual_import`；"
+        "综述类 `python scripts/curate_from_crossref.py --target 16`；标准/白皮书编辑 `data/curated/*.json`；"
+        "最后 `python scripts/seed_curated.py` 写库，再跑本报表核对。",
+        "- 期刊会议/预印本出现「超配」是保留了真实检索结果（不为了对齐建议值删文献），"
+        "综述正文实际引用 200 个编号，见 `survey.draft.md` 的引用统计。",
         "",
     ]
     return "\n".join(lines)

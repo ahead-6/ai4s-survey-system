@@ -182,6 +182,72 @@
       "category": "智能体场景特化",
       "abstract": "中文语境下生成式服务提供者的合规要求，用于说明中文文献与本地部署场景的约束。",
       "verified": 0
+    },
+    {
+      "id": "std-24030",
+      "title": "ISO/IEC 24030:2021 Information technology — Artificial intelligence — Use cases",
+      "org": "ISO/IEC JTC 1/SC 42",
+      "doc_no": "ISO/IEC 24030:2021",
+      "year": 2021,
+      "url": "https://www.iso.org/standard/77609.html",
+      "source_type": "标准",
+      "category": "智能体场景特化",
+      "abstract": "汇集 AI 应用用例与实践，可作为智能体任务场景分类的参照。",
+      "verified": 0,
+      "note": "编号与年引自 ISO 官方目录，答辩前需人工核对页面细节"
+    },
+    {
+      "id": "std-5259-1",
+      "title": "ISO/IEC 5259-1:2024 Artificial intelligence — Data quality for analytics and machine learning (ML) — Part 1: Overview, terminology, and examples",
+      "org": "ISO/IEC JTC 1/SC 42",
+      "doc_no": "ISO/IEC 5259-1:2024",
+      "year": 2024,
+      "url": "https://www.iso.org/standard/81088.html",
+      "source_type": "标准",
+      "category": "评估基准",
+      "abstract": "面向机器学习的数据质量框架，用于论证文献元数据质量对检索与评测的影响。",
+      "verified": 0,
+      "note": "编号与年引自 ISO 官方目录，答辩前需人工核对"
+    },
+    {
+      "id": "std-tr5469",
+      "title": "ISO/IEC TR 5469:2024 Artificial intelligence — Functional safety and AI systems",
+      "org": "ISO/IEC JTC 1/SC 42",
+      "doc_no": "ISO/IEC TR 5469:2024",
+      "year": 2024,
+      "url": "https://www.iso.org/standard/81283.html",
+      "source_type": "标准",
+      "category": "评估基准",
+      "abstract": "AI 功能安全技术报告，对应「压缩后推理可靠性」这类安全论证。",
+      "verified": 0,
+      "note": "编号与年引自 ISO 官方目录，答辩前需人工核对"
+    },
+    {
+      "id": "std-ieee7000",
+      "title": "IEEE 7000-2021 IEEE Standard Model Process for Addressing Ethical Concerns during System Design",
+      "org": "IEEE Standards Association",
+      "doc_no": "IEEE 7000-2021",
+      "year": 2021,
+      "url": "https://standards.ieee.org/ieee/7000/6781/",
+      "source_type": "标准",
+      "category": "智能体场景特化",
+      "abstract": "系统设计阶段的伦理关切处理流程，可映射到智能体编排的人工审批点。",
+      "verified": 0,
+      "note": "编号与年引自 IEEE SA 目录，答辩前需人工核对"
+    },
+    {
+      "id": "std-gb41867",
+      "title": "GB/T 41867-2022 信息技术 人工智能 术语",
+      "org": "全国信息技术标准化技术委员会",
+      "doc_no": "GB/T 41867-2022",
+      "year": 2022,
+      "url": "https://openstd.samr.gov.cn/bzgk/gb/index",
+      "source_type": "标准",
+      "category": "评估基准",
+      "abstract": "中文术语基准，用于统一中文核心文献与英文文献的概念对照。",
+      "verified": 0,
+      "note": "编号与年引自国家标准全文公开系统，需人工核对"
     }
-  ]
+  ],
+  "updated_at": "2026-12-06"
 }

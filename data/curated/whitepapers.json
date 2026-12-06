@@ -201,6 +201,31 @@
       "category": "评估基准",
       "abstract": "年度 AI 指数报告，提供模型推理成本与规模趋势的宏观数据，用于论证压缩的工程价值。",
       "verified": 1
+    },
+    {
+      "id": "wp-ai-index-2025",
+      "title": "AI Index Report 2025",
+      "org": "Stanford Institute for Human-Centered AI (HAI)",
+      "year": 2025,
+      "url": "https://hai.stanford.edu/ai-index/2025-ai-index-report",
+      "source_type": "白皮书",
+      "category": "评估基准",
+      "abstract": "年度 AI 产业与研究进展报告，提供推理模型与推理效率主题的宏观数据。",
+      "verified": 0,
+      "note": "年度报告，链接为发布页；答辩前需核对具体页码/图表"
+    },
+    {
+      "id": "wp-caict-ai-2022",
+      "title": "人工智能白皮书（2022年）",
+      "org": "中国信息通信研究院（CAICT）",
+      "year": 2022,
+      "url": "http://www.caict.ac.cn/kxyj/qwfb/bps/",
+      "source_type": "白皮书",
+      "category": "智能体场景特化",
+      "abstract": "国内 AI 产业与治理视角的白皮书，用于补充中文来源的行业判断。",
+      "verified": 0,
+      "note": "链接为白皮书发布页入口，答辩前需核对年份与版本"
     }
-  ]
+  ],
+  "updated_at": "2026-12-06"
 }
