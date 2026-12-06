@@ -4,11 +4,18 @@
 > Plan-First 智能体编排 + MCP 工具层 + 轨迹账本，用于产出「**智能体思维链压缩
 > （Agent Chain-of-Thought Compression）**」方向的综述（≥ 5 页正文、≥ 200 篇参考文献）。
 
-**当前进度：step 4 完成（前后端联调 + WebSocket 实时事件流）。**
+**当前进度：step 5 完成（真实检索：多源降级 + 引文滚雪球 + 配额核算）。**
 已实测：`/agents`、`/plan`、`/search`、`/timeline`、`/run/start` 全部接通，`/ws/timeline` 推送 28 条
 agent 生命周期事件（快照 + 增量 + 心跳），前端三栏在运行中实时更新（计划卡片状态、Timeline 自动滚动、
 Artifact 由事件派生）；`pnpm build` 42 模块通过、`tsc` 0 error。
-尚未开始：真实 OpenAlex/LLM 调用（P5）、账本落库与哈希链（P6）、K8s 部署（P7）。
+step 5 已用真实检索把文献表从 9 篇扩到 **209 篇**（9 种子 + 200 篇真实元数据），
+来源配额与缺口见 [§10](#10-参考文献策略200-篇与配额调整)。
+尚未开始：账本落库与哈希链（step 6）、综述正文写作与排版（step 7）、K8s 部署。
+
+> **数据源现状（2026-12-05 实测）**：OpenAlex 免费额度（同 IP 共享 $0.10/天）当日已耗尽、
+> Semantic Scholar 无 key 返回 429，**最终连通 Crossref（748 条候选）+ arXiv（53 条）+ OpenCitations（引文）**。
+> 代码按 OpenAlex → S2 → arXiv → Crossref 的顺序自动降级，三个在线源全不可用时才启用
+> `local_mock`（只读本地 9 篇种子）兜底。
 
 ---
 
@@ -41,10 +48,11 @@ requirement_homework/
 │   ├── Dockerfile
 │   └── app/                      # P1–P4 分层预留（api/services/schemas/ws/core），step 4 未使用
 │
-├── tools/                        # 工具层（MCP 封装，契约就绪，P3 实现）
+├── tools/                        # 工具层（MCP 封装 + 真实检索客户端）
 │   ├── base.py                   # MCPTool / ToolSpec / ToolResult / ToolRegistry
 │   ├── mcp_server.py             # tools/list、tools/call
-│   ├── academic_search.py        # 学术搜索（OpenAlex / S2 / Crossref / arXiv）
+│   ├── academic_search.py        # 学术搜索：OpenAlex / S2 / arXiv / Crossref / OpenCitations 五源 + 磁盘缓存
+│   ├── manual_import.py          # 中文核心手动导入（CSV / BibTeX 解析，不爬知网）
 │   ├── pdf_parsing.py            # PDF 解析
 │   └── reference_manager.py      # 引用管理（去重、citekey、BibTeX/RIS、配额）
 │
@@ -55,6 +63,10 @@ requirement_homework/
 │
 ├── data/
 │   ├── seed_papers.json          # 9 篇种子文献（从你提供的 PDF 抽取的真实元数据）
+│   ├── curated/                  # 人工策展目录：standards.json（15 条）/ whitepapers.json（16 条）
+│   ├── inbox/                    # 中文核心导入目录（放知网导出的 CSV/BibTeX + 格式说明）
+│   ├── retrieval/                # 每次检索的报告 report-<时间>.json（可审计）
+│   ├── cache/                    # 各数据源响应缓存（openalex/crossref/arxiv/opencitations）
 │   └── ai4s.db                   # SQLite（运行期生成，已 gitignore）
 │
 ├── frontend/                     # 表现层（step 4：接后端 REST + WebSocket）
@@ -81,8 +93,7 @@ requirement_homework/
 │
 └── docs/
     ├── README.md                 # 文档索引与截图说明
-    ├── frontend-step4.png        # step 4 验收主图（运行中：事件流 + 计划推进）
-    └── frontend-step3.png        # step 3 静态版，留作前后对比
+    └── frontend-step4.png        # 唯一主图：三栏工作台 + 实时事件流（step 5 后按 209 篇数据重拍）
 ```
 
 `frontend/` 已从 step 1 的 Preact 骨架切到 **React 18**（原 `package.json` 里 preact 与 react 混装、
@@ -364,6 +375,32 @@ pnpm dev                 # 等价 npm run dev
 | `pnpm preview` | 预览 dist 产物 | — |
 | `node scripts/capture-step4.mjs` | CDP 驱动 Chrome 跑一遍并截图 | 生成 `docs/frontend-step4.png` |
 
+### 6.6 真实检索与中文导入（step 5）
+
+```bash
+# 1) 跑一轮真实检索（默认 200 篇上限；--reset 会清库重灌 9 篇种子）
+python -m agents.literature_search --limit 200 --reset
+#   数据源健康度：
+#     OpenAlex           限流   贡献 0 条
+#     Semantic Scholar   限流   贡献 0 条
+#     arXiv              可用   贡献 53 条
+#     Crossref           可用   贡献 748 条
+#   候选 833 条 → 剔除已存在 2 条 → 选中 200 条（limit=200）
+
+# 2) 只看检索结果、不写库（含配额核算）
+python -m agents.literature_search --limit 20 --dry-run
+
+# 3) 中文核心手动导入（把知网导出的 CSV/BibTeX 放进 data/inbox/）
+python -m tools.manual_import --dry-run    # 先校验格式
+python -m tools.manual_import              # 再写库
+
+# 4) 可选：配置 key 恢复被限流的源（不配也能跑，只是少了 OpenAlex 的前向引文）
+#   OPENALEX_API_KEY=xxx  S2_API_KEY=yyy（写入 .env 或环境变量即可）
+```
+
+每次运行都会生成 `data/retrieval/report-<时间>.json`（数据源健康度、候选/选中数、配额缺口与调配明细），
+答辩时可直接作为「检索过程可追溯」的证据。
+
 ---
 
 ## 7. 工作台与实时事件流（step 4）
@@ -383,7 +420,7 @@ grid-template-columns: 左栏(px) | 8px | minmax(420px, 1fr) | 8px | 右栏(px)
 
 | 面板 | 数据来源 | 刷新方式 |
 |---|---|---|
-| 左栏 · 文献库 | `POST /search`（默认返回全部 9 篇） | 首次加载 + 输入关键词回车 |
+| 左栏 · 文献库 | `POST /search`（默认返回全部 209 篇，step 5 起为真实检索结果） | 首次加载 + 输入关键词回车 |
 | 左栏 · 文献库计数 | `count / total_matched / modes` | 同 `/search` |
 | 中栏 · 计划卡片 | `POST /plan` 的 `steps[]` | 首次加载 |
 | 中栏 · 卡片状态 | `plan.step.scheduled` / `agent.finished` 事件 | WS 实时 |
@@ -464,14 +501,56 @@ P6 要做的是把发布点从 `_simulate_run` 换到 `LedgerRecorder.append()`�
 
 ---
 
-## 10. 参考文献策略（≥ 200 篇）
+## 10. 参考文献策略（200 篇与配额调整）
 
-来源配额已编码为 `tools/reference_manager.py::REQUIRED_QUOTA`：
-期刊会议 80+、综述 30+、标准 20+、中文核心 30+、白皮书 20+、专著 10+、预印本 10+。
+目标 200 篇，7 类来源配额（作业「参考文献来源建议」）编码在 `tools/reference_manager.py::REQUIRED_QUOTA`
+与 `agents/literature_search.py::QUOTA` 两处，数值一致：
 
-检索路径：9 篇种子 → 引文滚雪球（前向/后向）→ 主题词扩展 → 配额缺口定向补检。
-**已知缺口**：隐式压缩（隐空间推理）一类目前 0 篇；中文核心 30 篇依赖 CNKI/万方机构权限，
-需提前确认（无权限则把缺口摊到期刊会议与预印本，并调整配额表）。
+| 来源类型 | 目标 | **实际入库** | 说明 |
+|---|---|---|---|
+| 期刊会议 | 80 | **131** | 承接了其他类的缺口（+51） |
+| 综述 | 30 | **16** | 不足，缺口 14 已调配 |
+| 标准 | 20 | **15** | AI 标准供给有限（ISO/IEC SC 42、NIST、IEEE 共 15 条） |
+| 中文核心 | 30 | **0** | **待你手动导入**（`data/inbox/`，见下） |
+| 白皮书 | 20 | **18** | 厂商技术报告/系统卡 + 治理框架 16 条 + 检索补 2 条 |
+| 专著 | 10 | **10** | Crossref `type:book-chapter` 定向补检 |
+| 预印本 | 10 | **10** | arXiv |
+| **合计** | **200** | **200**（+9 种子 = 209） | |
+
+### 10.1 配额调整原因（需同步写进综述「文献来源说明」）
+
+1. **中文核心 30 篇 = 0（如实留空）**：知网/万方元数据受机构授权约束，脚本化抓取既不合规也不稳定。
+   代码只提供**手动导入接口**：把知网导出的 CSV/BibTeX 放进 `data/inbox/`，运行
+   `python -m tools.manual_import`（支持中英文列名、UTF-8/GBK、缺 DOI 不报错）。导入后
+   `source_type=中文核心`，配额缺口会自动收窄，重跑检索即可把名额还给其他类。
+2. **标准 20 → 15**：ISO/IEC JTC 1/SC 42 系列 + NIST AI RMF/生成式画像 + IEEE 7010 等可核验条目共 15 条，
+   不为了凑数编造标准号（策展条目里 `verified=0` 的表示「编号/年份待答辩前人工核对」）。
+3. **缺口分摊**：标准缺 5、白皮书缺 2、综述缺 14、中文核心缺 30，合计 51 篇，按约定全部摊到
+   **期刊会议（+51）**，若期刊会议供给不足则继续摊到**预印本**（`OVERFLOW_ORDER`）。
+   摊派逻辑在 `_select_by_quota()`，每次运行都在报告 `redistribution` 里留痕。
+
+### 10.2 检索链路与数据源降级（step 5 实测）
+
+```text
+18 条检索式 ─┬─ OpenAlex（主）──── 429/额度 $0 → 标记「限流」，本轮不再请求
+             ├─ Semantic Scholar ─ 429（无 key）→ 同上限流
+             ├─ arXiv（预印本）─── ✅ 53 条
+             └─ Crossref（补充主力）✅ 748 条
+9 篇种子 ─── OpenCitations 前向/后向引用 DOI（12 + 3）→ arXiv id_list 批量 + Crossref 逐条解析
+策展目录 ─── data/curated/standards.json(15) + whitepapers.json(16)
+中文导入 ─── data/inbox/*.csv|*.bib（当前为空，「中文核心 0 篇」是真实状态）
+      ↓ 去重（DOI/标题，策展与手动优先）
+      ↓ 配额选片 → 分配 ref_no（种子 1–9，新增 10–209）→ 写 SQLite
+      ↓ data/retrieval/report-<时间>.json（候选 833 → 选中 200；本次 56 次响应全部命中磁盘缓存）
+```
+
+- **全挂兜底**：三个在线源都不可用时启用 `local_mock`（只读本地 9 篇种子，`origin="mock"`），
+  报告里明确写「不代表本轮检索结果」——宁可少，不造假。
+- **可复现**：每个源的原始响应都缓存在 `data/cache/<source>/`，重跑不再发请求（首次运行 56 次网络请求，
+  本次复跑 56 次全部命中缓存、0 次外网调用）。
+- **扩量只需一个参数**：`python -m agents.literature_search --limit 400`；`--dry-run` 只检索不写库。
+- **DOI 补全**：Crossref 核验回填了种子里 TokenSkip（`10.18653/v1/2025.emnlp-main.165`）与
+  CoT-Valve（`10.18653/v1/2025.acl-long.300`）的 DOI；`When More Is Less`（ICLR 2026）在 Crossref 无记录，保留空值并注明原因。
 
 ---
 
@@ -480,14 +559,14 @@ P6 要做的是把发布点从 `_simulate_run` 换到 `LedgerRecorder.append()`�
 | 作业2 要求 | 落点 | 状态 |
 |---|---|---|
 | WorkBuddy 三栏工作台 | `frontend/src/{layout,panels}` | **step 4 完成**（拖拽 + 真实数据 + 实时事件流） |
-| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 计划接口 + 事件流就绪；LLM 编排 P6 |
+| 智能体编排、调度、协作 | `agents/`（Plan-First + DAG） | 计划接口 + 事件流就绪；LLM 编排 step 6 |
 | 6 个智能体 | `agents/` 6 个类 + 注册表 | **step 2 完成**（/agents 可读，前端已标「占位」） |
 | 实时事件流（架构图硬性要求） | `backend/events.py` + `WS /ws/timeline` + 右栏 Timeline | **step 4 完成**（快照/增量/心跳/重连） |
-| MCP 工具层 | `tools/` | 契约就绪，P5 |
-| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；事件结构已对齐，P6 落库 |
-| 文献表 200 篇规模 | `backend/db.py` | **step 2 完成**（9 条种子，前端可检索） |
+| MCP 工具层 | `tools/academic_search.py`（`academic_search` 工具） | **step 5 完成**（真实网络调用 + 缓存 + 预算） |
+| 轨迹账本 | `ledger/`（哈希链 + Artifact） | 内存实现可用；事件结构已对齐，step 6 落库 |
+| 文献表 200 篇规模 | `backend/db.py` + `agents/literature_search.py` | **step 5 完成**（209 篇真实元数据，187 篇有 DOI） |
 | 引用校验（真实/格式/可追溯） | `agents/citation_validation_agent.py` | **step 2 完成**（3 条硬规则） |
-| 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | P7 |
+| 综述 ≥5 页、≥200 引用 | `survey_writing` + 配额表 | step 7 |
 | 技术栈（FastAPI / React / Docker） | `pyproject.toml`、`frontend/`、`docker-compose.yml` | **step 4 完成**（REST + WS 已联调） |
 
 ---
@@ -497,6 +576,7 @@ P6 要做的是把发布点从 `_simulate_run` 换到 `LedgerRecorder.append()`�
 | step | 内容 | 替换点（代码中的 TODO 标记） |
 |---|---|---|
 | ~~step 4~~ | ~~前后端联调 + WebSocket 事件流~~ | **已完成**：`src/api/client.ts`、`hooks/useWorkspace.ts`、`backend/events.py` |
-| step 5 | 真实检索：OpenAlex/Crossref/arXiv + 滚雪球 + 去重，补 200 篇与来源配额 | `db.load_seed_records`、`/search` 的数据来源、`_STEP_TOOLS` |
+| ~~step 5~~ | ~~真实检索：多源降级 + 滚雪球 + 去重，补 200 篇与来源配额~~ | **已完成**：`tools/academic_search.py`、`tools/manual_import.py`、`agents/literature_search.py`、`data/curated/` |
+| step 5b | 你导入 30 篇中文核心（`data/inbox/`）后重跑 `--limit 220`，中文核心缺口归零 | `python -m tools.manual_import` → `python -m agents.literature_search --limit 220` |
 | step 6 | 编排引擎落库：LLM 生成计划、审批、账本写入、Timeline 接账本 | `_plan_steps`、`_simulate_run`、`planning_master.run` |
 | step 7 | 写作 + 校验闭环（≥5 页 / ≥200 引用）+ 视觉打磨 + K8s 部署 | `_MOCK_PARAGRAPH`、`CitationValidationAgent.run` |

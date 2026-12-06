@@ -160,14 +160,18 @@ _STOPWORDS = {
 
 
 def make_citekey(record: dict[str, Any], *, suffix: str = "") -> str:
-    """生成稳定 citekey：``firstauthor + year + keyword``，如 ``li2026making``。"""
+    """生成稳定 citekey：``firstauthor + year + keyword``，如 ``li2026making``。
+
+    关键词取标题里前两个实词，降低「同作者同年同首词」的碰撞概率。
+    """
     authors = record.get("authors") or []
     first = authors[0] if isinstance(authors, list) and authors else str(authors or "anon")
     surname = _ascii_slug(first.split()[-1]) if first.strip() else "anon"
     year = record.get("year") or 0
     words = re.findall(r"[A-Za-z][A-Za-z\-]+", record.get("title") or "")
-    keyword = next((_ascii_slug(w) for w in words if w.lower() not in _STOPWORDS and len(w) > 3), "paper")
-    return f"{surname or 'anon'}{year}{keyword[:12]}{suffix}"
+    keywords = [_ascii_slug(w) for w in words if w.lower() not in _STOPWORDS and len(w) > 3][:2]
+    keyword = "".join(keywords) or "paper"
+    return f"{surname or 'anon'}{year}{keyword[:16]}{suffix}"
 
 
 def make_bibtex(record: dict[str, Any]) -> str:
@@ -242,13 +246,14 @@ def insert_papers(records: Sequence[dict[str, Any]], *, conn: sqlite3.Connection
         count = 0
         for record in records:
             base = record.get("citekey") or make_citekey(record)
-            citekey, suffix = base, ""
-            alphabet = "abcdefghijklmnopqrstuvwxyz"
-            index = 0
-            while citekey in existing and citekey != base:
-                index += 1
-                suffix = alphabet[index % 26]
-                citekey = f"{base}{suffix}"
+            citekey = base
+            if citekey in existing:
+                alphabet = "abcdefghijklmnopqrstuvwxyz"
+                index = 0
+                while citekey in existing:      # 冲突就加 a/b/c… 后缀，绝不覆盖已有行
+                    index += 1
+                    suffix = alphabet[index - 1] if index <= 26 else str(index)
+                    citekey = f"{base}{suffix}"
             existing.add(citekey)
             enriched = {**record, "citekey": citekey}
             bibtex = record.get("bibtex") or make_bibtex(enriched)
@@ -307,6 +312,42 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 def count_papers() -> int:
     with connect() as conn:
         return int(conn.execute("SELECT COUNT(*) AS n FROM papers").fetchone()["n"])
+
+
+# --------------------------------------------------------------------------- 检索编排辅助
+def existing_dois() -> set[str]:
+    """库内已有 DOI（小写归一），供检索时跳过重复条目。"""
+    with connect() as conn:
+        rows = conn.execute("SELECT doi FROM papers WHERE doi IS NOT NULL AND doi <> ''").fetchall()
+    return {str(row["doi"]).lower() for row in rows}
+
+
+def existing_ids() -> set[str]:
+    """库内已有主键（种子用 P000x，OpenAlex 用 W 号）。"""
+    with connect() as conn:
+        rows = conn.execute("SELECT id FROM papers").fetchall()
+    return {str(row["id"]) for row in rows}
+
+
+def next_ref_no() -> int:
+    """下一个参考文献编号；空库从 1 开始。"""
+    with connect() as conn:
+        row = conn.execute("SELECT MAX(ref_no) AS n FROM papers").fetchone()
+    return int(row["n"] or 0) + 1
+
+
+def count_by_source_type() -> dict[str, int]:
+    """按来源类型统计，供配额核算与 UI 展示。"""
+    with connect() as conn:
+        rows = conn.execute("SELECT source_type, COUNT(*) AS n FROM papers GROUP BY source_type").fetchall()
+    return {str(row["source_type"]): int(row["n"]) for row in rows}
+
+
+def count_by_category() -> dict[str, int]:
+    """按方法分类学（4 类）统计。"""
+    with connect() as conn:
+        rows = conn.execute("SELECT category, COUNT(*) AS n FROM papers GROUP BY category").fetchall()
+    return {str(row["category"]): int(row["n"]) for row in rows}
 
 
 def list_papers(limit: int = 200) -> list[dict[str, Any]]:

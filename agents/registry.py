@@ -136,11 +136,21 @@ class AgentRegistry:
 
     # ------------------------------------------------------------------ 注册
     def register(self, agent_cls: type[BaseAgent]) -> type[BaseAgent]:
-        """注册一个智能体类，可作为装饰器使用。"""
+        """注册一个智能体类，可作为装饰器使用。
+
+        同一模块被重复导入（例如 ``python -m agents.xxx`` 时模块已由包 ``__init__``
+        加载过一次）会重复执行装饰器：同名且同类的重复注册视为幂等，只有**不同类**
+        抢占同一个名字才报错。
+        """
         spec = getattr(agent_cls, "spec", None)
         if spec is None:
             raise TypeError(f"{agent_cls.__name__} 缺少类属性 spec")
-        if spec.name in self._classes:
+        existing = self._classes.get(spec.name)
+        same_module = existing is not None and (
+            getattr(existing, "__module__", "") == agent_cls.__module__
+            or agent_cls.__module__ == "__main__"   # python -m agents.xxx 时模块被当成 __main__ 再执行一次
+        )
+        if existing is not None and existing is not agent_cls and not same_module:
             raise ValueError(f"duplicate agent name: {spec.name}")
         self._classes[spec.name] = agent_cls
         self._preview = None  # 新类登记后使预览实例失效

@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-12-05T21:25:36+08:00",
+  "target": 200,
+  "papers_in_db": 209,
+  "added": 200,
+  "kept_seeds": 9,
+  "by_source_type": {
+    "期刊会议": 131,
+    "综述": 16,
+    "标准": 15,
+    "中文核心": 0,
+    "白皮书": 18,
+    "专著": 10,
+    "预印本": 10
+  },
+  "by_category": {
+    "显式压缩": 101,
+    "隐式压缩": 17,
+    "评估基准": 47,
+    "智能体场景特化": 35
+  },
+  "by_origin": {
+    "keyword": 169,
+    "curated": 31
+  },
+  "quota": {
+    "期刊会议": 80,
+    "综述": 30,
+    "标准": 20,
+    "中文核心": 30,
+    "白皮书": 20,
+    "专著": 10,
+    "预印本": 10
+  },
+  "quota_gap": {
+    "综述": 14,
+    "标准": 5,
+    "中文核心": 30,
+    "白皮书": 2
+  },
+  "redistribution": {
+    "期刊会议": 51
+  },
+  "queries": [
+    "chain-of-thought compression",
+    "chain of thought length control",
+    "reasoning token reduction",
+    "chain-of-thought pruning",
+    "thought pruning reinforcement learning",
+    "reasoning distillation compression",
+    "latent reasoning continuous thought",
+    "implicit chain-of-thought",
+    "test-time compute efficiency",
+    "adaptive reasoning length",
+    "token budget reasoning",
+    "agent context compression memory",
+    "long-horizon agent context management",
+    "overthinking reasoning LLM",
+    "chain-of-thought faithfulness evaluation",
+    "reasoning trace summarization",
+    "survey chain-of-thought reasoning efficiency",
+    "systematic review efficient reasoning large language models"
+  ],
+  "snowball_seeds": [
+    "P0001 → 后向 0 条 / 前向 0 条",
+    "P0002 → 后向 1 条 / 前向 0 条",
+    "P0003 → 后向 0 条 / 前向 0 条",
+    "P0004 → 后向 0 条 / 前向 0 条",
+    "P0005 → 后向 0 条 / 前向 0 条",
+    "P0006 → 后向 0 条 / 前向 0 条",
+    "P0007 → 后向 11 条 / 前向 3 条",
+    "P0009 → 后向 0 条 / 前向 0 条"
+  ],
+  "requests": 0,
+  "cache_hits": 56,
+  "candidates": 833,
+  "selected": 200,
+  "skipped_existing": 2,
+  "manual_import": {
+    "files": [],
+    "skipped": []
+  },
+  "curated_files": [
+    "standards.json（15 条）",
+    "whitepapers.json（16 条）"
+  ],
+  "source_stats": {
+    "arxiv": 53,
+    "crossref": 748,
+    "snowball": 1
+  },
+  "source_health": {
+    "openalex": "限流",
+    "semantic_scholar": "限流",
+    "arxiv": "可用",
+    "crossref": "可用",
+    "opencitations": "可用"
+  },
+  "snowball_refs": 1,
+  "snowball_backward": 12,
+  "snowball_forward": 3,
+  "notes": [
+    "OpenAlex不可用（自动降级）：OpenAlex 免费额度已耗尽（同 IP 共享 $0.10/天，UTC 午夜重置）；可设置 OPENALEX_API_KEY 换用自己的额度，编排层将降级到下一数据源。",
+    "Semantic Scholar不可用（自动降级）：Semantic Scholar 429（无 key 限流），自动降级",
+    "配额缺口：综述 缺 14、标准 缺 5、中文核心 缺 30、白皮书 缺 2（已按约定摊到 期刊会议/预印本，明细见 redistribution）",
+    "中文核心 30 篇待手动导入（data/inbox/*.csv|*.bib），当前缺口如实保留"
+  ]
+}

@@ -44,14 +44,14 @@
       "venue": "ACL 2025 (Long Papers, pp. 6025-6035)",
       "source_type": "期刊会议",
       "category": "显式压缩",
-      "doi": "",
+      "doi": "10.18653/v1/2025.acl-long.300",
       "arxiv_id": "",
       "abstract": "Chain-of-Thought signiﬁcantly enhances a model’s reasoning capability, but it also comes with a considerable increase in inference costs due to long chains. With the observation that the reasoning path can be easily compressed under easy tasks but struggles on hard tasks, we explore the feasibility of elastically con- trolling the length of reasoning paths with only one model, thereby reducing the inference over- head of reasoning models dynamically based on task difﬁculty.",
       "language": "en",
       "citation_count": 0,
-      "verified": 0,
-      "source_note": "pdf:CoT-Valve Length-Compressible Chain-of-Thought Tuning.pdf",
-      "url": ""
+      "verified": 1,
+      "source_note": "pdf:CoT-Valve Length-Compressible Chain-of-Thought Tuning.pdf；DOI 于 step 5 经 Crossref 核验",
+      "url": "https://doi.org/10.18653/v1/2025.acl-long.300"
     },
     {
       "id": "P0003",
@@ -169,14 +169,14 @@
       "venue": "EMNLP 2025 (pp. 3351-3363)",
       "source_type": "期刊会议",
       "category": "显式压缩",
-      "doi": "",
+      "doi": "10.18653/v1/2025.emnlp-main.165",
       "arxiv_id": "",
       "abstract": "Chain-of-Thought (CoT) has been proven ef- fective in enhancing the reasoning capabili- ties of large language models (LLMs). Re- cent advancements, such as OpenAI’s o1 and DeepSeek-R1, suggest that scaling up the length of CoT sequences during inference could further boost LLM reasoning perfor- mance.",
       "language": "en",
       "citation_count": 0,
-      "verified": 0,
-      "source_note": "pdf:TokenSkip Controllable Chain-of-Thought Compression in LLMs.pdf",
-      "url": ""
+      "verified": 1,
+      "source_note": "pdf:TokenSkip Controllable Chain-of-Thought Compression in LLMs.pdf；DOI 于 step 5 经 Crossref 核验",
+      "url": "https://doi.org/10.18653/v1/2025.emnlp-main.165"
     },
     {
       "id": "P0008",
@@ -200,7 +200,7 @@
       "language": "en",
       "citation_count": 0,
       "verified": 0,
-      "source_note": "pdf:When More Is Less Understanding Chain-of-Thought Length in LLMs.pdf",
+      "source_note": "pdf:When More Is Less Understanding Chain-of-Thought Length in LLMs.pdf；ICLR 2026 会议论文，Crossref/OpenAlex 均无 DOI 记录，保留空值",
       "url": ""
     },
     {

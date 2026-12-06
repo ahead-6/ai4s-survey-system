@@ -54,7 +54,7 @@ from agents.citation_validation_agent import RULE_VERSION, validate_citations
 from backend import db
 from backend.events import TimelineBus
 
-API_VERSION = "0.3.0-step4"
+API_VERSION = "0.5.0-step5"
 SERVICE_NAME = "ai4s-survey-workbench-backend"
 
 # 单 worker 进程内总线；多 worker 部署时需换成 Redis pub/sub（P6 再考虑）
@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
         actor="system",
         event_type="system.ready",
         level="info",
-        summary=f"后端就绪：{app.state.papers} 篇种子文献已入库（{API_VERSION}）",
+        summary=f"后端就绪：文献库 {app.state.papers} 篇已入库（{API_VERSION}）",
         payload={"papers": app.state.papers, "version": API_VERSION},
     )
     try:
@@ -337,7 +337,10 @@ async def search(payload: SearchRequest) -> SearchResponse:
         total_matched=total,
         limit=payload.limit,
         modes=modes,
-        note=f"step 2 模拟数据：SQLite 种子表 {db.count_papers()} 条，未接真实检索 API",
+        note=(
+            f"SQLite 文献表 {db.count_papers()} 条（{API_VERSION}）："
+            "step 5 已接入真实检索（OpenAlex/S2/arXiv/Crossref 多源降级 + OpenCitations 引文滚雪球）"
+        ),
     )
 
 
