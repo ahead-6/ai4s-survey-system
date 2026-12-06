@@ -32,9 +32,12 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import json
 import sys
 import time
 import uuid
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,52 +48,71 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from agents import agent_cards
 from agents.citation_validation_agent import RULE_VERSION, validate_citations
+from agents.orchestrator import RunOrchestrator
+from agents.plan import SURVEY_PIPELINE, build_survey_plan
 from backend import db
+from backend.bridge import LedgerTimelineBridge, replay_into_bus
 from backend.events import TimelineBus
+from ledger.artifacts import ArtifactStore
+from llm import LLMClient, LLMConfig, llm_plan, merge_plan
+from llm.planner import ALLOWED_AGENTS
 
-API_VERSION = "0.5.0-step5"
+API_VERSION = "0.7.0-step7"
 SERVICE_NAME = "ai4s-survey-workbench-backend"
 
-# 单 worker 进程内总线；多 worker 部署时需换成 Redis pub/sub（P6 再考虑）
+# 单 worker 进程内总线；多 worker 部署时需换成 Redis pub/sub（P7 再考虑）
 bus = TimelineBus()
 
 
 # --------------------------------------------------------------------------- 生命周期
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """启动时建表并确保种子数据存在；关闭时取消进行中的演示运行。"""
+    """启动时建表、装配「账本 → 时间线」桥接，并把上一次 run 回放进时间线。"""
     db.init_db()
     inserted = db.seed_if_empty()
     app.state.seeded = inserted
     app.state.papers = db.count_papers()
-    app.state.run_task = None
-    app.state.run_id = ""
+
+    # 唯一发布点：LedgerRecorder.emit() 落库成功后回调 bridge → bus → WebSocket
+    bridge = LedgerTimelineBridge(bus)
+    orchestrator = RunOrchestrator(listeners=[bridge])
+    app.state.orchestrator = orchestrator
+    app.state.bridge = bridge
 
     bus.publish(
         actor="system",
         event_type="system.ready",
         level="info",
-        summary=f"后端就绪：文献库 {app.state.papers} 篇已入库（{API_VERSION}）",
+        summary=f"后端就绪：文献库 {app.state.papers} 篇，账本已挂载（{API_VERSION}）",
         payload={"papers": app.state.papers, "version": API_VERSION},
     )
+    replayed = replay_into_bus(orchestrator.store, bus)
+    if replayed:
+        bus.publish(
+            actor="system",
+            event_type="system.replay",
+            level="warn",
+            summary=f"已从账本回放上一次运行（{replayed} 条事件），时间线可逐条核对 seq/哈希",
+            payload={"events": replayed},
+        )
     try:
         yield
     finally:
-        task = getattr(app.state, "run_task", None)
-        if task and not task.done():
-            task.cancel()
+        handle = getattr(app.state, "run_handle", None)
+        if handle and handle.task and not handle.task.done():
+            handle.task.cancel()
 
 
 app = FastAPI(
     title="AI4S Survey Workbench API",
     version=API_VERSION,
-    description="作业2 step 4：前后端联调版（agents/plan/search + 实时事件流，仍为演示数据）",
+    description="作业2 step 6：真实编排版（PlanningMasterAgent 派发 + 哈希链账本 + WebSocket 时间线）",
     lifespan=lifespan,
 )
 
@@ -113,8 +135,23 @@ class AgentOut(BaseModel):
     description: str
 
 
+class LLMConfigIn(BaseModel):
+    """前端「⚙️ 模型设置」里的配置，随请求体传来（**不落库、不落账本**）。
+
+    ``api_key`` 为空 = 走规则模板；这也是答辩机器上没网/没 key 时的默认形态。
+    """
+
+    api_base: str = Field(default="https://api.deepseek.com", max_length=300)
+    api_key: str = Field(default="", max_length=400)
+    model: str = Field(default="deepseek-chat", max_length=120)
+
+    def to_config(self) -> LLMConfig:
+        return LLMConfig.from_payload(self.model_dump())
+
+
 class PlanRequest(BaseModel):
-    topic: str = Field(default="智能体思维链压缩综述", min_length=1, max_length=200)
+    topic: str = Field(default="智能体思维链压缩综述", min_length=1, max_length=500)
+    llm: LLMConfigIn | None = Field(default=None, description="可选：带 Key 时由大模型生成计划措辞")
 
 
 class PlanStepOut(BaseModel):
@@ -130,6 +167,9 @@ class PlanResponse(BaseModel):
     topic: str
     created_at: str
     steps: list[PlanStepOut]
+    generator: str | None = None
+    model: str | None = None
+    note: str | None = None
 
 
 class SearchRequest(BaseModel):
@@ -208,8 +248,9 @@ class TimelineResponse(BaseModel):
 
 
 class RunStartRequest(BaseModel):
-    topic: str = Field(default="智能体思维链压缩综述", min_length=1, max_length=200)
+    topic: str = Field(default="智能体思维链压缩综述", min_length=1, max_length=500)
     interval_ms: int = Field(default=450, ge=150, le=5000, description="事件间隔（毫秒），便于肉眼观察")
+    llm: LLMConfigIn | None = Field(default=None, description="可选：带 Key 时计划与正文由大模型生成")
 
 
 class RunStartResponse(BaseModel):
@@ -237,6 +278,10 @@ async def root() -> dict[str, Any]:
             "/timeline",
             "/run/start",
             "/run/stop",
+            "/runs",
+            "/ledger/{run_id}",
+            "/artifacts/{run_id}/{kind}",
+            "/export",
             "/healthz",
             "/ws/timeline",
         ],
@@ -264,48 +309,72 @@ async def list_agents() -> list[AgentOut]:
 
 
 # --------------------------------------------------------------------------- 计划
-def _plan_steps(topic: str) -> list[PlanStepOut]:
-    """作业2 图4 的固定 5 步（step 2 写死；step 4 改为 LLM 生成 + 人工审批）。
+def _preview_plan(topic: str):
+    """预览用计划（不写账本、不执行），与编排引擎共用 ``agents.plan.build_survey_plan``。"""
+    return build_survey_plan(
+        run_id="preview",
+        topic=topic,
+        papers=db.count_papers(),
+        sources=" / ".join(f"{name} {count}" for name, count in db.count_by_source_type().items()),
+    )
 
-    TODO: mock data, replace in step 4 —— 由 PlanningMasterAgent 生成带依赖的 DAG，
-    并支持局部重规划（引用校验失败回退到分节写作）。
-    """
-    template: list[tuple[str, str, str, str]] = [
-        ("step-1", "literature_search", "文献检索",
-         f"围绕「{topic}」构造布尔检索式，跨源检索并筛选，目标 ≥200 篇且来源配额达标"),
-        ("step-2", "data_analysis", "分类归档",
-         "按来源类型与主题分类学（显式压缩/隐式压缩/智能体场景特化/评估基准）归档，输出分类统计"),
-        ("step-3", "method_design", "提纲设计",
-         "生成三级提纲与每节文献预算，输出方法对比矩阵与论证结构草案"),
-        ("step-4", "survey_writing", "分节写作",
-         f"按提纲逐节撰写「{topic}」正文，每段绑定 [n] 引用，正文 ≥5 页"),
-        ("step-5", "citation_validation", "引用校验",
-         "校验 [ID] 是否存在、DOI 是否重复、IEEE 格式是否统一，产出修订报告"),
-    ]
-    steps: list[PlanStepOut] = []
-    previous: str | None = None
-    for step_id, agent_name, title, description in template:
-        steps.append(
-            PlanStepOut(
-                step_id=step_id,
-                agent_name=agent_name,
-                status="pending",
-                description=f"{title}：{description}",
-                depends_on=[previous] if previous else [],
-            )
+
+def _plan_steps_out(plan) -> list[PlanStepOut]:
+    return [
+        PlanStepOut(
+            step_id=step.id,
+            agent_name=step.agent,
+            status="pending",
+            description=f"{step.title}：{step.objective}",
+            depends_on=list(step.depends_on),
         )
-        previous = step_id
-    return steps
+        for step in plan.steps
+    ]
+
+
+def _plan_steps(topic: str) -> list[PlanStepOut]:
+    """作业2 图4 的 5 步计划（模板版）；LLM 可用时由 ``create_plan`` 覆盖措辞。"""
+    return _plan_steps_out(_preview_plan(topic))
 
 
 @app.post("/plan", response_model=PlanResponse, tags=["plan"])
 async def create_plan(payload: PlanRequest) -> PlanResponse:
-    """Plan-First：把主题转换成固定 5 步计划（文献检索→分类归档→提纲设计→分节写作→引用校验）。"""
+    """Plan-First：把用户需求变成 5 步计划。
+
+    - **没有 API Key**：立刻返回规则模板（毫秒级，答辩机器断网也能演示）；
+    - **带 API Key**：让大模型重写 5 步的 title/objective/acceptance（结构仍由代码定死，
+      见 ``llm/planner.py``），失败自动回退模板并在 ``note`` 里说明原因。
+    """
+    topic = payload.topic.strip()
+    plan = _preview_plan(topic)
+    config = payload.llm.to_config() if payload.llm else LLMConfig()
+
+    generator: str = "template"
+    model: str | None = None
+    note = "规则模板：5 步结构由代码固定，可直接审批"
+    if config.enabled:
+        plan_payload, reason = await llm_plan(
+            LLMClient(config),
+            pipeline=tuple(SURVEY_PIPELINE),
+            topic=topic,
+            library={"papers": db.count_papers(), "by_source_type": db.count_by_source_type()},
+        )
+        if plan_payload:
+            merge_plan(plan, plan_payload)
+            generator = "llm"
+            model = str(plan_payload.get("model") or config.model)
+            note = f"{model} 生成计划措辞（结构固定 5 步，约 {plan_payload.get('tokens', 0)} tokens）"
+        else:
+            note = f"{reason}（未使用模型输出）"
+
     return PlanResponse(
         plan_id=f"plan-{uuid.uuid4().hex[:12]}",
-        topic=payload.topic,
+        topic=topic,
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        steps=_plan_steps(payload.topic),
+        steps=_plan_steps_out(plan),
+        generator=generator,
+        model=model,
+        note=note,
     )
 
 
@@ -420,184 +489,172 @@ async def validate(payload: ValidateRequest) -> dict[str, Any]:
     }
 
 
-# --------------------------------------------------------------------------- 事件流
-_STEP_ARTIFACTS: dict[str, str] = {
-    "step-1": "search.records",
-    "step-2": "stats.tables",
-    "step-3": "outline",
-    "step-4": "survey.draft",
-    "step-5": "validation.report",
-}
-
-_STEP_TOOLS: dict[str, tuple[str, str]] = {
-    "step-1": ("academic_search", "seed_dois=9, keywords=压缩"),
-    "step-2": ("sqlite_query", "group by source_type, category"),
-    "step-5": ("citation_rules", f"rule_version={RULE_VERSION}"),
-}
+# --------------------------------------------------------------------------- 运行与账本
+@app.get("/runs", tags=["ledger"])
+async def list_runs(limit: int = Query(default=10, ge=1, le=100)) -> dict[str, Any]:
+    """最近的运行列表（直接读账本 ``ledger_runs`` 表，重启不丢）。"""
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    return {"runs": orchestrator.store.list_runs(limit=limit)}
 
 
-async def _simulate_run(run_id: str, topic: str, interval: float) -> None:
-    """演示调度器：按 5 步计划逐条发布 agent 生命周期事件（供前端 Timeline 实时滚动）。
+@app.get("/ledger/{run_id}", tags=["ledger"])
+async def ledger_report(run_id: str) -> dict[str, Any]:
+    """账本视图：运行元信息 + 全部事件 + 产物 + 哈希链校验。
 
-    TODO: mock data, replace in step 6 —— 换成 ``PlanningMasterAgent`` 真实派发，
-    事件由 ``LedgerRecorder`` 写账本时同步 publish（event_type 与 payload 结构不变）。
+    答辩用法：跑完一次运行后 ``GET /ledger/<run_id>``，把返回的 ``chain.head_hash``
+    与 ``python -m ledger.verify --run <run_id>`` 的输出对照，证明时间线不是编的。
     """
-    steps = _plan_steps(topic)
-    agent_status = {card.name: card.status for card in agent_cards()}
-    started = time.monotonic()
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    report = orchestrator.ledger_report(run_id)
+    if report["run"] is None and not report["events"]:
+        raise HTTPException(status_code=404, detail=f"账本里没有这个 run：{run_id}")
+    return report
 
-    try:
-        bus.publish(
-            actor="planning_master",
-            event_type="run.started",
-            level="info",
-            summary=f"开始执行「{topic}」：{len(steps)} 步计划",
-            run_id=run_id,
-            payload={"topic": topic, "steps": len(steps)},
-        )
-        await asyncio.sleep(interval * 0.6)
-        bus.publish(
-            actor="planning_master",
-            event_type="plan.created",
-            level="success",
-            summary=f"生成 {len(steps)} 步计划（plan-first v1，DAG 校验通过）",
-            run_id=run_id,
-            payload={"steps": [step.step_id for step in steps]},
-        )
-        await asyncio.sleep(interval)
-        bus.publish(
-            actor="human",
-            event_type="plan.approved",
-            level="info",
-            summary="计划审批通过（本地工作区）",
-            run_id=run_id,
-        )
 
-        for index, step in enumerate(steps, start=1):
-            title = step.description.split("：", 1)[0]
-            agent = step.agent_name
+@app.get("/artifacts/{run_id}/{kind}", tags=["ledger"])
+async def artifact_content(run_id: str, kind: str) -> dict[str, Any]:
+    """读取某个产物的最新版本原文（Markdown / JSON / BibTeX），便于前端预览与下载。"""
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    handle = orchestrator.current
+    artifacts = handle.artifacts if handle and handle.run_id == run_id else ArtifactStore(orchestrator.artifact_root)
+    item = artifacts.latest(kind, run_id=run_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail=f"没有产物：{kind}")
 
-            await asyncio.sleep(interval)
-            bus.publish(
-                actor="planning_master",
-                event_type="plan.step.scheduled",
-                level="info",
-                summary=f"{step.step_id} → {agent}（{index}/{len(steps)}）",
-                run_id=run_id,
-                payload={"step_id": step.step_id, "agent": agent, "index": index},
-            )
+    path = REPO_ROOT / item.rel_path
+    if path.exists():
+        text = path.read_text(encoding="utf-8")
+    else:
+        text = item.content if isinstance(item.content, str) else ""
+    return {
+        "run_id": run_id,
+        "kind": kind,
+        "version": item.version,
+        "path": item.rel_path,
+        "content_hash": item.content_hash,
+        "content": text,
+    }
 
-            await asyncio.sleep(interval)
-            bus.publish(
-                actor=agent,
-                event_type="agent.started",
-                level="info",
-                summary=f"{title}开始",
-                run_id=run_id,
-                payload={"step_id": step.step_id, "agent": agent},
-            )
 
-            tool = _STEP_TOOLS.get(step.step_id)
-            if tool:
-                await asyncio.sleep(interval * 0.8)
-                bus.publish(
-                    actor=agent,
-                    event_type="tool.called",
-                    level="info",
-                    summary=f"{tool[0]}({tool[1]})",
-                    run_id=run_id,
-                    payload={"step_id": step.step_id, "tool": tool[0]},
-                )
+@app.get("/export", tags=["export"])
+async def export_survey(run_id: str | None = Query(default=None, description="不传则导出最近一次运行")) -> Response:
+    """打包下载：综述正文（Markdown）+ BibTeX + 校验报告 + 统计表 + 哈希链清单。
 
-            if agent_status.get(agent) == "placeholder":
-                bus.publish(
-                    actor=agent,
-                    event_type="agent.degraded",
-                    level="warn",
-                    summary=f"{agent} 为占位实现，改用规则脚本产出统计",
-                    run_id=run_id,
-                    payload={"step_id": step.step_id, "agent": agent},
-                )
+    这是答辩「交付物」的出口：评审拿到 zip 后，里面的 ``manifest.json`` 记录了
+    账本事件数、链头哈希与每个产物版本，可与 ``python -m ledger.verify`` 对照。
+    """
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    target = run_id
+    if not target:
+        runs = orchestrator.store.list_runs(limit=1)
+        if not runs:
+            raise HTTPException(status_code=404, detail="还没有任何运行：先在前端点一次「计划审批」")
+        target = str(runs[0]["run_id"])
 
-            await asyncio.sleep(interval * 0.8)
-            kind = _STEP_ARTIFACTS.get(step.step_id, "artifact")
-            bus.publish(
-                actor=agent,
-                event_type="artifact.created",
-                level="success",
-                summary=f"{kind} v1 已产出",
-                run_id=run_id,
-                payload={"step_id": step.step_id, "kind": kind, "version": 1},
-            )
+    store = ArtifactStore(orchestrator.artifact_root)
+    wanted = [
+        ("survey.draft", "survey.draft.md"),
+        ("refs.bib", "references.bib"),
+        ("validation.report", "validation-report.json"),
+        ("validation.stats", "validation-stats.json"),
+        ("search.records", "search-records.json"),
+        ("search.coverage", "search-coverage.json"),
+        ("stats.tables", "library-stats.md"),
+        ("outline", "outline.json"),
+        ("taxonomy", "taxonomy.json"),
+        ("method.matrix", "method-matrix.json"),
+        ("plan.execution", "plan-execution.json"),
+    ]
 
-            await asyncio.sleep(interval * 0.6)
-            bus.publish(
-                actor=agent,
-                event_type="agent.finished",
-                level="success",
-                summary=f"{title}完成",
-                run_id=run_id,
-                payload={"step_id": step.step_id, "agent": agent, "status": "done"},
-            )
+    buffer = io.BytesIO()
+    included: dict[str, dict[str, Any]] = {}
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for kind, filename in wanted:
+            item = store.latest(kind, run_id=target)
+            if item is None:
+                continue
+            path = REPO_ROOT / item.rel_path
+            text = path.read_text(encoding="utf-8") if path.exists() else str(item.content)
+            archive.writestr(filename, text)
+            included[filename] = {"kind": kind, "version": item.version, "chars": len(text)}
 
-        bus.publish(
-            actor="planning_master",
-            event_type="run.finished",
-            level="success",
-            summary=f"全部 {len(steps)} 步完成，耗时 {time.monotonic() - started:.1f}s",
-            run_id=run_id,
-            payload={"steps": len(steps)},
-        )
-    except asyncio.CancelledError:
-        bus.publish(
-            actor="planning_master",
-            event_type="run.cancelled",
-            level="warn",
-            summary="运行被取消（用户停止或被新运行抢占）",
-            run_id=run_id,
-        )
-        raise
+        report = orchestrator.store.chain_report(target)
+        run = orchestrator.store.get_run(target)
+        manifest = {
+            "run_id": target,
+            "topic": run.goal if run else "",
+            "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "ledger": {
+                "events": report["events"],
+                "head_hash": report["head_hash"],
+                "chain_ok": report["ok"],
+                "verify_command": f"python -m ledger.verify --run {target}",
+            },
+            "artifacts": included,
+            "library": {
+                "papers": db.count_papers(),
+                "by_source_type": db.count_by_source_type(),
+            },
+        }
+        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+
+    buffer.seek(0)
+    filename = f"ai4s-survey-{target}.zip"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/timeline", response_model=TimelineResponse, tags=["timeline"])
 async def get_timeline(limit: int = Query(default=80, ge=1, le=500)) -> TimelineResponse:
-    """事件流回填：页面刷新后先拿历史，再靠 WebSocket 接增量。"""
+    """事件流回填：页面刷新后先拿历史，再靠 WebSocket 接增量。
+
+    事件来源已切换到**账本**：``LedgerRecorder.emit()`` → ``backend/bridge.py`` → 总线，
+    因此每条事件都带 ``ledger_seq`` 与 16 位哈希前缀，可与 ``/ledger/{run_id}`` 逐条核对。
+    """
     events = [EventOut(**event.to_dict()) for event in bus.recent(limit)]
     return TimelineResponse(
         events=events,
         count=bus.count,
         subscribers=bus.subscriber_count,
-        note="演示事件由 /run/start 的调度器产生；P6 换成账本写入端",
+        note="事件来自账本（LedgerRecorder → WS）；GET /ledger/{run_id} 可校验哈希链",
     )
 
 
 @app.post("/run/start", response_model=RunStartResponse, tags=["timeline"])
 async def start_run(payload: RunStartRequest) -> RunStartResponse:
-    """启动演示运行：按 5 步计划逐条推送事件（同一时刻只保留一个运行）。"""
-    previous = getattr(app.state, "run_task", None)
-    if previous and not previous.done():
-        previous.cancel()
+    """「计划审批」按钮的落点：真正启动一次编排运行。
 
-    run_id = f"run-{uuid.uuid4().hex[:8]}"
-    interval = payload.interval_ms / 1000
-    app.state.run_task = asyncio.create_task(_simulate_run(run_id, payload.topic, interval))
-    app.state.run_id = run_id
+    ``PlanningMasterAgent`` 会按计划派发文献检索 → 分类归档 → 提纲设计 → 分节写作 →
+    引用校验，全程写账本；前端通过 WebSocket 实时看到每一步的真实事件。
+    """
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    previous = getattr(app.state, "run_handle", None)
+    if previous and previous.running:
+        previous.task.cancel()
+
+    llm_config = payload.llm.to_config() if payload.llm else LLMConfig()
+    handle = orchestrator.start(payload.topic, pacing=payload.interval_ms / 1000, llm=llm_config)
+    app.state.run_handle = handle
+    mode = f"LLM（{llm_config.model}）" if llm_config.enabled else "规则模板"
     return RunStartResponse(
-        run_id=run_id,
+        run_id=handle.run_id,
         topic=payload.topic,
         steps=len(_plan_steps(payload.topic)),
         interval_ms=payload.interval_ms,
-        note="演示调度器按真实时序推送事件，不执行真实检索/写作（P5/P6 替换）",
+        note=f"真实编排：PlanningMasterAgent 派发 5 步；生成方式 {mode}；事件由账本写入端推送（可校验哈希链）",
     )
 
 
 @app.post("/run/stop", tags=["timeline"])
 async def stop_run() -> dict[str, Any]:
-    """取消当前演示运行（前端「停止」或联调时手动复位）。"""
-    task = getattr(app.state, "run_task", None)
-    run_id = getattr(app.state, "run_id", "")
-    if task and not task.done():
-        task.cancel()
+    """取消当前运行（前端「停止」或联调时手动复位）。"""
+    orchestrator: RunOrchestrator = app.state.orchestrator
+    handle = getattr(app.state, "run_handle", None)
+    run_id = handle.run_id if handle else ""
+    if orchestrator.stop():
         return {"stopped": True, "run_id": run_id}
     return {"stopped": False, "run_id": run_id}
 

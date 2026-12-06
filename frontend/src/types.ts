@@ -64,6 +64,40 @@ export interface PlanResponse {
   topic: string;
   created_at: string;
   steps: PlanStep[];
+  /** 计划来源：LLM 生成 / 规则模板（后端未返回时前端按 template 处理） */
+  generator?: "llm" | "template";
+  /** 实际使用的模型名；generator=template 时为 null */
+  model?: string | null;
+  /** 给用户看的说明（例如"未配置 API Key，已使用规则模板"） */
+  note?: string;
+}
+
+/**
+ * 模型配置：只存本机 `localStorage["ai4s.llm.config"]`，
+ * 随 `/plan`、`/run/start` 的请求体 `llm` 字段发给本机后端，不写账本/日志。
+ */
+export interface LLMConfig {
+  api_base: string;
+  api_key: string;
+  model: string;
+}
+
+/**
+ * 工作台状态机（step 7）：`idle` 等需求 → `planning` 调 /plan → `planned` 待审批 →
+ * `running` 已派发 → `done` 运行结束。只有 `done`（或 `planned`）允许点主按钮。
+ */
+export type WorkspaceStage = "idle" | "planning" | "planned" | "running" | "done";
+
+/** `planFromTopic` 的结果：面板据此决定在聊天里插"已生成计划"还是"降级说明"。 */
+export interface PlanOutcome {
+  ok: boolean;
+  topic: string;
+  steps: number;
+  generator: "llm" | "template";
+  model: string | null;
+  note?: string;
+  /** 失败原因（ok=false 时有值） */
+  failure?: string;
 }
 
 export type EventLevel = "info" | "success" | "warn" | "error";
@@ -99,6 +133,8 @@ export interface ArtifactView {
   id: string;
   kind: string;
   version: number;
+  /** 同一 kind 的全部版本（升序），用于显示 v1→v2 的版本历史 */
+  versions?: number[];
   agentName: string;
   at: string;
   title: string;

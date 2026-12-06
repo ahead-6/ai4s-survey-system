@@ -5,7 +5,7 @@ import { CenterPanel } from "../panels/CenterPanel";
 import { LeftPanel } from "../panels/LeftPanel";
 import { RightPanel } from "../panels/RightPanel";
 import { useWorkspace } from "../hooks/useWorkspace";
-import type { ModelId } from "../data/mock";
+import { hasApiKey } from "../lib/llmConfig";
 import { TopBar } from "./TopBar";
 
 const DEFAULT_LEFT = 300;
@@ -34,17 +34,16 @@ function readWidths(): { left: number; right: number } {
 }
 
 /**
- * 三栏工作台（step 4：接真实后端）。
+ * 三栏工作台（step 4 接后端，step 7 状态机 + 模型配置 + 导出）。
  *
  * 布局：CSS Grid 内联列宽 —— `左栏 固定 | 手柄 8px | 中栏 1fr | 手柄 8px | 右栏 固定`。
  * 拖拽只改左右两栏 px，中栏吃掉剩余空间，窗口缩放不会挤扁内容；宽度写 localStorage。
  *
- * 数据：`useWorkspace` 统一管 `/agents`、`/plan`、`/search`（拉一次）与 `/ws/timeline`（常连），
- * 任一接口失败都回落 mock 并在顶部给出可关闭的提示条。
+ * 数据：`useWorkspace` 统一管 `/agents`、`/search`、`/timeline`（拉一次）、`/ws/timeline`（常连）
+ * 与状态机（`/plan`、`/run/start`、`/run/stop`、`/export`），任一步失败都回落 mock 并给出提示条。
  */
 export function WorkspaceLayout() {
   const [{ left, right }, setWidths] = useState(readWidths);
-  const [model, setModel] = useState<ModelId>("deepseek-chat");
   const [errorVisible, setErrorVisible] = useState(true);
   const workspace = useWorkspace();
 
@@ -82,41 +81,48 @@ export function WorkspaceLayout() {
 
   const resetLayout = useCallback(() => setWidths({ left: DEFAULT_LEFT, right: DEFAULT_RIGHT }), []);
 
-  const { run, halt, search } = workspace;
-  const handleRun = useCallback(() => {
-    void run();
-  }, [run]);
-  const handleStop = useCallback(() => {
-    void halt();
-  }, [halt]);
+  const { planFromTopic, approve, halt, again, search, exportArchive, saveLLM } = workspace;
+
   const handleSearch = useCallback(
     (keyword: string) => {
       void search(keyword);
     },
     [search],
   );
+  const handleApprove = useCallback(() => {
+    void approve();
+  }, [approve]);
+  const handleStop = useCallback(() => {
+    void halt();
+  }, [halt]);
+  const handleExport = useCallback(() => {
+    void exportArchive();
+  }, [exportArchive]);
   const handleRestoreBranch = useCallback(() => {
     window.alert(
       "分支恢复（mock）：P6 接入后将从账本按 seq 重放 plan/v1 的事件，重建当前工作区状态（产物、待办、消息）。",
     );
   }, []);
 
-  const started = workspace.runId !== "" || workspace.doneCount > 0;
+  const llmLabel = hasApiKey(workspace.llm) ? `LLM · ${workspace.llm.model}` : "模板模式";
 
   return (
     <div className="flex h-full flex-col bg-slate-100">
       <TopBar
-        model={model}
-        onModelChange={setModel}
         connection={workspace.connection}
         live={workspace.live}
-        running={workspace.running}
-        started={started}
+        stage={workspace.stage}
         doneCount={workspace.doneCount}
         totalSteps={workspace.steps.length}
         loading={workspace.loading}
-        onRun={handleRun}
+        exporting={workspace.exporting}
+        llm={workspace.llm}
+        notice={workspace.notice}
+        onApprove={handleApprove}
         onStop={handleStop}
+        onAgain={again}
+        onExport={handleExport}
+        onSaveLLM={saveLLM}
         onRestoreBranch={handleRestoreBranch}
         onResetLayout={resetLayout}
       />
@@ -149,14 +155,15 @@ export function WorkspaceLayout() {
           />
           <Resizer label="调整左栏宽度" onResize={resizeLeft} onReset={resetLayout} />
           <CenterPanel
-            model={model}
             steps={workspace.steps}
             agents={workspace.agents}
             plan={workspace.plan}
+            stage={workspace.stage}
             runId={workspace.runId}
             doneCount={workspace.doneCount}
-            running={workspace.running}
             live={workspace.live}
+            llmLabel={llmLabel}
+            onPlan={planFromTopic}
           />
           <Resizer label="调整右栏宽度" onResize={resizeRight} onReset={resetLayout} />
           <RightPanel
@@ -164,6 +171,7 @@ export function WorkspaceLayout() {
             connection={workspace.connection}
             live={workspace.live}
             runId={workspace.runId}
+            papers={workspace.papers}
           />
         </div>
       </div>

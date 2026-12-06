@@ -1,15 +1,75 @@
 # ---------------------------------------------------------------------------
-# AI4S Survey Workbench — 本地开发编排
-# 用法：docker compose up -d postgres redis minio qdrant   # 只起基础设施
-#       docker compose --profile app up -d                # 连前后端一起起
-# 生产部署走 Kubernetes（作业2 里程碑 P6），本文件不用于生产。
+# AI4S Survey Workbench — 一键启动
+#
+#   1) 只起应用（答辩 / 演示默认用法，不需要任何外部依赖）：
+#        docker compose up -d --build
+#        → 前端 http://localhost:8080        （Nginx，含 /api 与 /ws 反代）
+#        → 后端 http://localhost:8000/healthz（可选直连，调试用）
+#
+#   2) 需要基础设施（Postgres / Redis / MinIO / Qdrant，后续里程碑用）：
+#        docker compose --profile infra up -d
+#
+#   3) 需要独立的 MCP 工具进程（SSE 传输）：
+#        docker compose --profile tools up -d mcp-server
+#
+# 数据持久化：backend 挂载 ./data → /app/data
+#   - data/ai4s.db      文献库 + 哈希链账本（重启/重建容器都不丢）
+#   - data/artifacts/   版本化产物（survey-draft-v1.md、refs-bib-v1.bib …）
+#   - data/inbox/       知网 CSV 导入目录
 # ---------------------------------------------------------------------------
 name: ai4s-workbench
 
 services:
-  # ---------------------------------------------------------------- 基础设施
+  # ---------------------------------------------------------------- 应用主体
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ai4s-backend:0.7
+    container_name: ai4s-backend
+    environment:
+      TZ: Asia/Shanghai
+      # 前端经 Nginx 同源访问，正常不需要 CORS；留开方便直连调试
+      AI4S_CORS_ORIGINS: "*"
+    volumes:
+      # 数据不丢：文献库/账本/产物/导入目录全部落在宿主机
+      - ./data:/app/data
+    ports:
+      # 直连后端（调试用）；前端经 Nginx 访问时不需要它
+      - "${AI4S_API_PORT:-8000}:8000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status==200 else 1)
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # 容器内前端走同源 /api（Nginx 反代到 backend:8000）
+        VITE_API_BASE: /api
+    image: ai4s-frontend:0.7
+    container_name: ai4s-frontend
+    ports:
+      # 默认 http://localhost:8080；本机 8080 被占用时可 AI4S_WEB_PORT=8090 docker compose up -d
+      - "${AI4S_WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- 可选基础设施
   postgres:
     image: postgres:16-alpine
+    profiles: ["infra"]
     environment:
       POSTGRES_USER: ai4s
       POSTGRES_PASSWORD: ai4s
@@ -24,12 +84,14 @@ services:
 
   redis:
     image: redis:7-alpine
+    profiles: ["infra"]
     command: ["redis-server", "--appendonly", "yes"]
     ports: ["6379:6379"]
     volumes: ["redisdata:/data"]
 
   minio:
     image: minio/minio:latest
+    profiles: ["infra"]
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: minioadmin
@@ -39,43 +101,17 @@ services:
 
   qdrant:
     image: qdrant/qdrant:latest
+    profiles: ["infra"]
     ports: ["6333:6333", "6334:6334"]
     volumes: ["qdrantdata:/qdrant/storage"]
 
-  # ---------------------------------------------------------------- 应用
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    profiles: ["app"]
-    env_file: [.env]
-    environment:
-      AI4S_DATABASE_URL: postgresql+asyncpg://ai4s:ai4s@postgres:5432/ai4s
-      AI4S_REDIS_URL: redis://redis:6379/0
-      AI4S_MINIO_ENDPOINT: minio:9000
-      AI4S_QDRANT_URL: http://qdrant:6333
-    ports: ["8000:8000"]
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_started }
-      minio: { condition: service_started }
-
-  frontend:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
-    profiles: ["app"]
-    environment:
-      VITE_API_BASE: http://localhost:8000
-    ports: ["5173:5173"]
-    depends_on: [backend]
-
-  # MCP 工具服务：默认 stdio 由后端进程内直连；需要独立进程时用 sse 传输
+  # MCP 工具服务：默认由后端进程内直连；需要独立进程时用 --profile tools 启动
   mcp-server:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    profiles: ["app", "tools"]
+    image: ai4s-backend:0.7
+    profiles: ["tools"]
     command: ["python", "-m", "tools.mcp_server", "--transport", "sse", "--port", "8765"]
     ports: ["8765:8765"]
 

@@ -1,0 +1,32 @@
+# Docker 构建上下文瘦身：只把「跑起来需要的东西」送进 daemon
+# （data/ 的大件产物、依赖目录、历史截图都不进镜像；数据靠 volume 挂载）
+
+.git
+.gitignore
+**/__pycache__
+**/*.pyc
+**/*.pyo
+.venv
+venv
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# 前端依赖与构建产物（镜像里重新装/重新构建）
+frontend/node_modules
+frontend/dist
+frontend/.vite
+
+# 运行期数据（用 volume 挂载，不打进镜像）
+data/artifacts
+data/cache
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# 文档与截图
+docs/skeleton-snapshot.md
+docs/*.png
+*.log
+.tmp*
+docker-compose.yml

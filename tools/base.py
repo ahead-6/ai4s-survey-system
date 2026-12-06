@@ -130,11 +130,12 @@ class ToolRegistry:
 
 
 def build_default_registry() -> ToolRegistry:
-    """装配默认工具集（P3 阶段填充实现）。
+    """装配默认工具集：检索 / 解析 / 引用管理 / 本地库 / 规则引擎。
 
-    TODO(P3): 注册 code_execution / data_visualization / skills_marketplace。
+    TODO(P7): 注册 code_execution / data_visualization / skills_marketplace。
     """
     from .academic_search import AcademicSearchTool
+    from .library import CitationRulesTool, LibraryQueryTool, LibraryStatsTool
     from .pdf_parsing import PdfParsingTool
     from .reference_manager import ReferenceManagerTool
 
@@ -142,4 +143,7 @@ def build_default_registry() -> ToolRegistry:
     registry.register(AcademicSearchTool())
     registry.register(PdfParsingTool())
     registry.register(ReferenceManagerTool())
+    registry.register(LibraryQueryTool())
+    registry.register(LibraryStatsTool())
+    registry.register(CitationRulesTool())
     return registry

@@ -9,7 +9,7 @@ description = "WorkBuddy-style AI4S system for agent-orchestrated survey writing
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.111",
-    "uvicorn[standard]>=0.30",
+    "uvicorn>=0.30",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "httpx>=0.27",
@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["agents", "tools", "ledger", "backend", "backend.app"]
+packages = ["agents", "tools", "ledger", "llm", "backend", "backend.app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

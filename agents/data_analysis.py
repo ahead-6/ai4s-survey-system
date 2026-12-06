@@ -4,24 +4,23 @@
 
 职责
 ----
-1. **文献计量**：年份分布、来源类型分布、国家/机构分布、被引分布，
-   直接生成作业2 要求的「参考文献来源建议」达标表。
-2. **主题聚类**：对标题摘要做嵌入聚类，输出主题簇与代表文献，用于章节划分。
-3. **趋势分析**：关键词热度随年份变化（思维链压缩领域的关键拐点，
-   如 CoT 提出 → 隐空间推理 → 轨迹蒸馏/压缩）。
-4. **图表产物**：生成可直接嵌入综述的图（SVG/PNG），并登记为 Artifact。
+1. **文献计量**：来源类型分布、主题分类分布、年份分布，直接产出作业2 要求的
+   「参考文献来源建议」达标表（含配额与缺口）。
+2. **主题聚类**：P7 接嵌入聚类；当前**不做**聚类，如实标注为规则式计量。
+3. **图表产物**：P7 接 matplotlib/vega-lite；当前只给可渲染的表格数据。
 
 输入 / 输出
 -----------
-- 输入: ``{"records": [...], "group_by": ["year", "venue_type", "topic"]}``
-- 输出: ``{"stats.tables": {...}, "stats.figures": [...], "stats.clusters": [...]}``
+- 输入: ``{"records": [...], "topic": str}``
+- 输出: ``{"stats.tables": {...}, "stats.figures": [], "stats.clusters": []}``
 
 账本事件
 --------
-``stats.computed`` / ``figure.created``（图表文件引用写入 payload）
+``tool.called``（library_stats）/ ``agent.degraded``（诚实标注降级理由）/
+``artifact.created``（stats.tables）
 
-实现状态：**PLACEHOLDER（占位）** —— 接口与事件已定义，P5 实现；
-期间由 SurveyWritingAgent 用简单计数兜底，不阻塞主线。
+实现状态：**PLACEHOLDER（占位）** —— 计量部分用规则脚本真实计算，
+聚类与图表仍未实现，因此在时间线上显式发 ``agent.degraded`` 事件。
 """
 
 from __future__ import annotations
@@ -41,26 +40,71 @@ class DataAnalysisAgent(BaseAgent):
         display_name="数据分析智能体 / Data Analysis",
         role=AgentRole.WORKER,
         implementation=ImplementationLevel.PLACEHOLDER,
-        summary="统计文献来源与年份分布、聚类主题、生成综述所需图表（占位，P5 实现）。",
+        summary="统计文献来源与年份分布、聚类主题、生成综述所需图表（占位：仅规则式计量）。",
         capabilities=("bibliometrics", "topic_clustering", "trend_detection", "chart_rendering"),
         consumes=("search.records", "search.screened"),
         produces=("stats.tables", "stats.figures", "stats.clusters"),
-        tools=("data_visualization",),
+        tools=("library_stats",),
         required_inputs=("records",),
         max_retries=1,
     )
 
     async def run(self, task: AgentTask) -> AgentResult:
-        """计算统计表与图表。
+        """计算达标表：来源类型、主题分类、年份分布与配额缺口。"""
+        from .literature_search import QUOTA
 
-        TODO(P5):
-        1. 用 pandas 做分组统计（year / venue_type / country / citations 分箱）；
-        2. 嵌入聚类（可用 sentence-transformers + HDBSCAN，或 LLM 直接归纳）；
-        3. 生成图表（matplotlib/vega-lite），文件存 MinIO，Artifact 记录 object key；
-        4. 输出必须带 ``n=`` 与口径说明，禁止无样本量的百分比。
-        """
-        raise NotImplementedError("DataAnalysisAgent.run 为占位实现，计划在里程碑 P5 补齐")
+        records = list(task.inputs.get("records") or [])
+        tool_result = await self.call_tool("library_stats", {})
+        stats: dict[str, Any] = dict(tool_result.data or {}) if getattr(tool_result, "ok", False) else {}
 
-    async def source_coverage(self, records: list[dict]) -> dict[str, int]:
-        """按作业2 的 7 类来源统计数量，与配额比对。"""
-        raise NotImplementedError("TODO(P5): 与 tools.reference_manager.REQUIRED_QUOTA 对齐")
+        by_source = stats.get("by_source_type") or _count(record.get("source_type") for record in records)
+        by_category = stats.get("by_category") or _count(record.get("category") for record in records)
+        by_year = stats.get("by_year") or _count(record.get("year") for record in records)
+        total = int(stats.get("total") or len(records))
+
+        quota_table = [
+            {
+                "来源类型": name,
+                "目标": cap,
+                "实际": int(by_source.get(name, 0)),
+                "缺口": max(0, cap - int(by_source.get(name, 0))),
+            }
+            for name, cap in QUOTA.items()
+        ]
+        gap_total = sum(row["缺口"] for row in quota_table)
+
+        self.emit(
+            "agent.degraded",
+            {
+                "step_id": task.step_id,
+                "reason": "占位实现：只做规则式计量，未做嵌入聚类与图表渲染（P7）",
+                "n": total,
+            },
+        )
+
+        tables = {
+            "total": total,
+            "by_source_type": by_source,
+            "by_category": by_category,
+            "by_year": dict(sorted(by_year.items())),
+            "quota_table": quota_table,
+            "quota_gap_total": gap_total,
+            "with_doi": int(stats.get("with_doi") or 0),
+            "verified": int(stats.get("verified") or 0),
+            "note": "计数口径：本地文献库全量（含 9 篇种子）；百分比一律给分母 n。",
+        }
+        saved = self.save_artifact("stats.tables", tables, metadata={"total": total, "gap": gap_total})
+
+        return AgentResult.ok(
+            {"stats.tables": tables, "stats.figures": [], "stats.clusters": []},
+            notes=f"共 {total} 篇；来源缺口合计 {gap_total} 篇（规则式计量，无聚类/图表）→ {saved['path']}",
+            metrics={"records": float(total), "gap": float(gap_total)},
+        )
+
+
+def _count(values: Any) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for value in values:
+        key = str(value or "未知")
+        counts[key] = counts.get(key, 0) + 1
+    return counts

@@ -419,6 +419,30 @@ def validate_citations(
 
 
 # --------------------------------------------------------------------------- 智能体骨架
+def _same_value(field: str, expected: Any, actual: Any) -> bool:
+    """字段比对：DOI 归一化、标题去标点空白、年份按整数比。"""
+    def norm(value: Any) -> str:
+        text = str(value or "").strip().lower()
+        return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", text)
+
+    if field == "year":
+        try:
+            return int(expected) == int(actual)
+        except (TypeError, ValueError):
+            return False
+    return norm(expected) == norm(actual)
+
+
+def db_ref_nos() -> list[int]:
+    """文献库里的全部编号（找不到库时返回空表，便于预览上下文安全降级）。"""
+    try:
+        from backend import db
+
+        return [int(row["ref_no"]) for row in db.list_papers(limit=1000) if row.get("ref_no") is not None]
+    except Exception:  # noqa: BLE001 - 预览/测试环境可以没有数据库
+        return []
+
+
 @registry.register
 class CitationValidationAgent(BaseAgent):
     """引用真实性、格式与支撑性三重校验（编排层，P5 实现）。"""
@@ -432,31 +456,130 @@ class CitationValidationAgent(BaseAgent):
         capabilities=("doi_resolution", "metadata_matching", "format_check", "claim_support_check", "quota_check"),
         consumes=("survey.draft", "refs.bib", "search.records"),
         produces=("validation.report", "validation.stats"),
-        tools=("academic_search", "pdf_parse", "reference_manager"),
-        required_inputs=("draft", "refs"),
+        tools=("citation_rules", "academic_search", "pdf_parse", "reference_manager"),
+        required_inputs=("draft",),
         max_retries=1,
     )
 
     async def run(self, task: AgentTask) -> AgentResult:
-        """执行三重校验并产出报告。
+        """对草稿里的 ``[n]`` 跑三条硬规则，产出可执行的修订报告 + 覆盖度统计。
 
-        TODO(P5):
-        1. 从 ``task.inputs`` 取草稿与引用库，调本模块 ``validate_citations`` 跑硬规则；
-        2. 逐条解析 DOI/arXiv id（``academic_search.fetch_by_doi``），失败即 ``not_found``；
-        3. 元数据比对：标题规范化后相似度 < 阈值 → ``mismatch``（记录差异字段）；
-        4. 支撑性校验：对每条引用调 ``pdf_parse.locate_quote``，输出三分类与页码；
-        5. 汇总严重级别（``blocker`` / ``major`` / ``minor``），生成 ``validation.report``。
+        step 6 的链路：``survey.draft`` 里的每个 ``[n]`` → ``citation_rules`` 工具 →
+        ``CITE_NOT_FOUND`` / ``DOI_DUPLICATE`` / ``IEEE_FORMAT_*`` 三类判定 →
+        ``validation.report`` 产物（写盘 + 账本），主智能体据此决定是否回退修订。
         """
-        raise NotImplementedError("CitationValidationAgent.run 计划在里程碑 P5 实现")
+        from .survey_writing import extract_citations
+
+        draft = task.inputs.get("draft") or {}
+        markdown = draft.get("markdown") if isinstance(draft, dict) else str(draft or "")
+        if not markdown:
+            latest = self.upstream("survey.draft")
+            markdown = str(getattr(latest, "content", "") or "")
+        citations = extract_citations(markdown)
+        if not citations:
+            return AgentResult.failed("草稿里没有 [n] 引用标记，无法校验")
+
+        tool_result = await self.call_tool("citation_rules", {"citations": [{"ref_no": n} for n in citations]})
+        if not getattr(tool_result, "ok", False):
+            return AgentResult.failed(f"citation_rules 失败：{getattr(tool_result, 'error', '未知错误')}")
+        report: dict[str, Any] = dict(tool_result.data or {})
+
+        records = list(task.inputs.get("records") or [])
+        total_records = len(records) or len(db_ref_nos())
+        coverage = len(citations) / max(1, total_records)
+        stats = {
+            "cited": len(citations),
+            "library_total": total_records,
+            "coverage": round(coverage, 3),
+            "ok": bool(report.get("ok")),
+            "errors": sum(1 for issue in report.get("issues", []) if issue.get("severity") == "error"),
+            "warnings": sum(1 for issue in report.get("issues", []) if issue.get("severity") == "warning"),
+            "infos": sum(1 for issue in report.get("issues", []) if issue.get("severity") == "info"),
+            "rule_version": report.get("rule_version", RULE_VERSION),
+            "counts_by_code": report.get("counts_by_code", {}),
+        }
+        self.save_artifact("validation.report", {**report, "coverage_stats": stats}, metadata={"cited": len(citations)})
+        self.save_artifact("validation.stats", stats, metadata={"coverage": stats["coverage"]})
+
+        note = (
+            f"校验 {len(citations)} 个引用：error {stats['errors']} / warning {stats['warnings']} / "
+            f"info {stats['infos']}；正文覆盖文献库 {stats['coverage']:.1%}"
+        )
+        return AgentResult.ok(
+            {"validation.report": report, "validation.stats": stats},
+            notes=note,
+            metrics={"cited": float(len(citations)), "errors": float(stats["errors"])},
+        )
 
     async def verify_existence(self, ref: dict[str, Any]) -> dict[str, Any]:
-        """单条文献真实性校验，返回 ``{status, matched_fields, diffs}``。"""
-        raise NotImplementedError("TODO(P5): Crossref/OpenAlex 双源交叉验证")
+        """单条文献真实性校验（以本地库为准，返回 ``{status, matched_fields, diffs}``）。
+
+        step 6 的正式校验走 ``citation_rules`` 工具（``CITE_NOT_FOUND``）；本方法给
+        「逐条深挖」用：先按 ``ref_no`` / DOI / 标题归一在库里定位，再逐字段比对差异。
+        联网双源交叉验证（Crossref ↔ OpenAlex）留到 step 7——现在库里每条都是真实检索
+        或人工策展来的，本地库就是真相源，再联网属于「复核」而非「必需」。
+        """
+        from backend import db
+
+        ref_no = ref.get("ref_no") or ref.get("paper_id") or ref.get("doi") or ref.get("title")
+        if not ref_no:
+            return {"status": "not_found", "matched_fields": [], "diffs": [], "source": "local-library"}
+
+        paper = db.get_paper(int(ref["ref_no"])) if isinstance(ref.get("ref_no"), int) else db.get_paper(str(ref_no))
+        if paper is None:
+            return {"status": "not_found", "matched_fields": [], "diffs": [], "source": "local-library"}
+
+        matched: list[str] = []
+        diffs: list[dict[str, Any]] = []
+        for field in ("title", "year", "doi", "venue"):
+            expected = ref.get(field)
+            if expected in (None, ""):
+                continue
+            actual = paper.get(field)
+            if _same_value(field, expected, actual):
+                matched.append(field)
+            else:
+                diffs.append({"field": field, "expected": expected, "actual": actual})
+        return {
+            "status": "mismatch" if diffs else "found",
+            "matched_fields": matched,
+            "diffs": diffs,
+            "ref_no": paper.get("ref_no"),
+            "source": "local-library",
+        }
 
     async def check_support(self, claim: str, citekeys: list[str], *, top_k: int = 3) -> dict[str, Any]:
-        """判定论断是否被引用文献支持，返回 ``{verdict, quote, page, confidence}``。"""
-        raise NotImplementedError("TODO(P5): 段落检索 + 蕴含判定（NLI 或 LLM 判别）")
+        """判定论断是否被引用文献支持。
+
+        step 6 **不假装能做**：没有 NLI 模型也没有 LLM，任何「支持/不支持」结论都会是编的。
+        因此如实返回 ``verdict="unverified"``，并把所需能力写清楚；step 7 接入模型后在此实现
+        「段落定位（pdf_parse）+ 蕴含判定」。
+        """
+        return {
+            "verdict": "unverified",
+            "claim": claim[:200],
+            "citations": list(citekeys)[:top_k],
+            "confidence": 0.0,
+            "reason": "需要段落定位 + 蕴含判定（NLI/LLM），step 7 实现；当前不产出无法验证的结论",
+        }
 
     async def check_quota(self, refs: list[dict[str, Any]]) -> dict[str, Any]:
-        """对照作业配额，返回各类别数量与缺口。"""
-        raise NotImplementedError("TODO(P5): 复用 reference_manager.coverage_report")
+        """对照作业「参考文献来源建议」配额，返回各类别数量与缺口（真实计算）。"""
+        from .literature_search import QUOTA
+
+        counts: dict[str, int] = {name: 0 for name in QUOTA}
+        for ref in refs:
+            name = str(ref.get("source_type") or "未分类")
+            counts[name] = counts.get(name, 0) + 1
+
+        gaps = {name: max(0, target - counts.get(name, 0)) for name, target in QUOTA.items()}
+        overflow = {name: max(0, counts.get(name, 0) - target) for name, target in QUOTA.items()}
+        return {
+            "target": dict(QUOTA),
+            "actual": counts,
+            "gaps": gaps,
+            "gap_total": sum(gaps.values()),
+            "overflow": {name: value for name, value in overflow.items() if value},
+            "total": len(refs),
+            "ok": sum(gaps.values()) == 0,
+        }

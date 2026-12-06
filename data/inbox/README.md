@@ -3,11 +3,19 @@
 把知网导出的 30 篇中文核心文献元数据放到这个目录，然后运行：
 
 ```bash
-# 只校验格式，不写库
+# 1) 只校验格式，不写库（会列出被跳过的行号）
 python -m tools.manual_import --dry-run
-# 解析并写入 SQLite（source_type 固定为「中文核心」）
+# 2) 解析并写入 SQLite（source_type 固定为「中文核心」，origin=manual）
 python -m tools.manual_import
+# 3) 补齐总量：导入后重跑在线检索，把文献库补到 220 篇
+#    （逐类配额仍按 200 篇目标核算，多出来的是期刊会议/预印本；断网环境可跳过这步）
+python -m agents.literature_search --limit 220
+# 4) 复查配额（生成 docs/quota-report.md，中文核心应从 0 降到 0 缺口）
+python scripts/quota_report.py --write
 ```
+
+> 当前状态：文献库 209 篇，**中文核心 0/30**（等你导入），其余缺口见 `docs/quota-report.md`。
+> `--limit 220` 需要访问 OpenAlex/Crossref；答辩机断网时导入仍然立即计入配额，只是总量停在 209。
 
 ## 支持的格式
 

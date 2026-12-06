@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "../components/Badge";
 import { Icon, StatusIcon, type IconName } from "../components/Icon";
 import { ARTIFACTS } from "../data/mock";
-import type { ArtifactView, ConnectionStatus, EventLevel, TimelineEvent } from "../types";
+import type { ArtifactView, ConnectionStatus, EventLevel, Paper, TimelineEvent } from "../types";
 
 type TabId = "artifact" | "notebook" | "timeline";
 
@@ -36,22 +36,37 @@ const CELLS = [
   },
 ];
 
-/** 从事件流里还原产物列表：`artifact.created` 一条 = 一个版本。 */
+/**
+ * 从事件流里还原产物列表：`artifact.created` 一条 = 一个版本。
+ *
+ * 只看**最近一次 run**，并按 kind 聚合到最高版本（版本历史留在 `versions` 里）：
+ * 否则跑两轮之后面板会堆成几十张重复卡片，反而不利于核对。
+ */
 function artifactsFromEvents(events: TimelineEvent[]): ArtifactView[] {
-  return events
-    .filter((event) => event.event_type === "artifact.created")
-    .map((event) => {
-      const kind = typeof event.payload.kind === "string" ? event.payload.kind : "artifact";
-      const version = typeof event.payload.version === "number" ? event.payload.version : 1;
-      return {
-        id: `e-${event.seq}`,
-        kind,
-        version,
-        agentName: event.actor,
-        at: event.at,
-        title: KIND_TITLE[kind] ?? kind,
-      };
+  const created = events.filter((event) => event.event_type === "artifact.created");
+  if (created.length === 0) return [];
+  const latestRun = created[created.length - 1].run_id;
+  const byKind = new Map<string, ArtifactView>();
+
+  for (const event of created) {
+    if (event.run_id !== latestRun) continue;
+    const kind = typeof event.payload.kind === "string" ? event.payload.kind : "artifact";
+    const version = typeof event.payload.version === "number" ? event.payload.version : 1;
+    const previous = byKind.get(kind);
+    const versions = [...(previous?.versions ?? []), version].filter((item, index, all) => all.indexOf(item) === index);
+    versions.sort((a, b) => a - b);
+    byKind.set(kind, {
+      id: `e-${event.seq}`,
+      kind,
+      version: Math.max(version, previous?.version ?? 0),
+      versions,
+      agentName: event.actor,
+      at: event.at,
+      title: KIND_TITLE[kind] ?? kind,
     });
+  }
+
+  return [...byKind.values()];
 }
 
 function ArtifactTab({ artifacts, live }: { artifacts: ArtifactView[]; live: boolean }) {
@@ -68,7 +83,9 @@ function ArtifactTab({ artifacts, live }: { artifacts: ArtifactView[]; live: boo
         <article key={artifact.id} className="card p-2.5">
           <div className="flex items-center gap-1.5">
             <span className="mono rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-              v{artifact.version}
+              {(artifact.versions?.length ?? 0) > 1
+                ? `v${artifact.versions?.[0]}→v${artifact.version}`
+                : `v${artifact.version}`}
             </span>
             <h3 className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-800" title={artifact.title}>
               {artifact.title}
@@ -91,15 +108,106 @@ function ArtifactTab({ artifacts, live }: { artifacts: ArtifactView[]; live: boo
       ))}
 
       <p className="mono pt-1 text-[10px] leading-relaxed text-slate-400">
-        TODO(step 5)：接入账本 artifact.* 事件，支持 diff 与回滚
+        按 kind 聚合最新版本；`v1→v2` 表示同一产物被修订过（写入 data/artifacts/&lt;run_id&gt;/）
       </p>
     </div>
   );
 }
 
-function NotebookTab() {
+/** 按 `year` 聚合文献（空年份归到「未标注」），升序排列便于看趋势。 */
+function yearBuckets(papers: Paper[]): { label: string; count: number }[] {
+  const counts = new Map<number, number>();
+  let unknown = 0;
+
+  for (const paper of papers) {
+    const year = paper.year;
+    if (typeof year === "number" && Number.isFinite(year)) counts.set(year, (counts.get(year) ?? 0) + 1);
+    else unknown += 1;
+  }
+
+  const buckets = [...counts.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([year, count]) => ({ label: String(year), count }));
+  if (unknown > 0) buckets.push({ label: "未标注", count: unknown });
+  return buckets;
+}
+
+/**
+ * 「文献年份分布」占位可视化（step 7）。
+ *
+ * 纯 div + CSS 柱状图，数据来自真实 `papers` 元数据（规则统计，不需要图表库）；
+ * LLM 解读与更丰富的图表渲染留给后续里程碑，标题右侧保留「图表生成（待接入 LLM）」徽标。
+ */
+function YearDistributionCard({ papers }: { papers: Paper[] }) {
+  const buckets = useMemo(() => yearBuckets(papers), [papers]);
+  const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
+  const max = buckets.reduce((value, bucket) => Math.max(value, bucket.count), 0);
+
+  return (
+    <section className="card p-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Icon name="chart" className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <span className="section-label truncate text-slate-500">文献年份分布</span>
+        </div>
+        <Badge tone="violet" dot className="shrink-0">
+          图表生成（待接入 LLM）
+        </Badge>
+      </div>
+
+      <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+        当前用真实元数据做规则统计；LLM 解读与图表渲染在后续里程碑接入
+      </p>
+
+      {buckets.length === 0 ? (
+        <p className="py-4 text-center text-[11px] text-slate-400">尚无文献</p>
+      ) : (
+        <div className="mt-2">
+          <div className="flex gap-1">
+            {buckets.map((bucket) => (
+              <span key={bucket.label} className="mono min-w-0 flex-1 text-center text-[9px] text-slate-500">
+                {bucket.count}
+              </span>
+            ))}
+          </div>
+
+          <div className="flex h-24 items-end gap-1 border-b border-slate-200">
+            {buckets.map((bucket) => (
+              <div
+                key={bucket.label}
+                className="flex min-w-0 flex-1 items-end"
+                title={`${bucket.label}：${bucket.count} 篇（占 ${Math.round((bucket.count / total) * 100)}%）`}
+              >
+                <div
+                  className="w-full rounded-t bg-blue-500/85 transition-all hover:bg-blue-600"
+                  style={{ height: `${Math.max(4, Math.round((bucket.count / max) * 100))}%` }}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-1 flex gap-1">
+            {buckets.map((bucket) => (
+              <span key={bucket.label} className="mono min-w-0 flex-1 truncate text-center text-[9px] text-slate-400">
+                {bucket.label}
+              </span>
+            ))}
+          </div>
+
+          <p className="mono mt-1.5 text-[10px] text-slate-400">
+            共 {total} 篇 · {buckets.length} 个年份档 · 按 papers.year 聚合
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function NotebookTab({ papers }: { papers: Paper[] }) {
   return (
     <div className="space-y-2 p-3">
+      <YearDistributionCard papers={papers} />
+
       <div className="flex items-center justify-between">
         <span className="section-label text-slate-500">Notebook</span>
         <span className="mono text-[10px] text-slate-400">内核未连接（占位）</span>
@@ -215,9 +323,11 @@ interface RightPanelProps {
   connection: ConnectionStatus;
   live: boolean;
   runId: string;
+  /** 文献列表（`/search` 结果）：Notebook 的「文献年份分布」用它做规则统计 */
+  papers: Paper[];
 }
 
-export function RightPanel({ events, connection, live, runId }: RightPanelProps) {
+export function RightPanel({ events, connection, live, runId, papers }: RightPanelProps) {
   const [tab, setTab] = useState<TabId>(readsHash);
 
   // 浏览器前进/后退或手改 hash 时同步 Tab（select() 用 replaceState 不触发 hashchange，不会回环）
@@ -267,7 +377,7 @@ export function RightPanel({ events, connection, live, runId }: RightPanelProps)
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === "artifact" && <ArtifactTab artifacts={artifacts} live={live} />}
-        {tab === "notebook" && <NotebookTab />}
+        {tab === "notebook" && <NotebookTab papers={papers} />}
         {tab === "timeline" && (
           <div className="h-full">
             <TimelineTab events={events} connection={connection} />

@@ -262,7 +262,7 @@ export function LeftPanel({ papers, meta, searching, live, onSearch }: LeftPanel
             <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-400"}`} />
             {live ? "MCP 已连接（真实检索）" : "mock 兜底数据"}
           </span>
-          <span>step5</span>
+          <span>step7</span>
         </div>
       </div>
     </aside>

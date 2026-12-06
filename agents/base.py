@@ -228,7 +228,7 @@ class BaseAgent(ABC):
         """统一执行入口：校验 → 记录开始 → run() → 记录结束/失败。"""
         problems = self.validate_inputs(task)
         if problems:
-            self.emit("agent.blocked", {"task_id": task.task_id, "problems": problems})
+            self.emit("agent.blocked", {"task_id": task.task_id, "step_id": task.step_id, "problems": problems})
             return AgentResult.blocked("; ".join(problems))
 
         self.emit(
@@ -239,12 +239,12 @@ class BaseAgent(ABC):
             result = await self.run(task)
         except NotImplementedError as exc:
             # 占位智能体：明确标记为未实现，而不是伪装成失败
-            self.emit("agent.unimplemented", {"task_id": task.task_id, "reason": str(exc)})
+            self.emit("agent.unimplemented", {"task_id": task.task_id, "step_id": task.step_id, "reason": str(exc)})
             return AgentResult.blocked(f"未实现: {exc}")
         except Exception as exc:  # noqa: BLE001 - 编排层统一兜底
             self.emit(
                 "agent.failed",
-                {"task_id": task.task_id, "error": f"{type(exc).__name__}: {exc}"},
+                {"task_id": task.task_id, "step_id": task.step_id, "error": f"{type(exc).__name__}: {exc}"},
             )
             return AgentResult.failed(f"{type(exc).__name__}: {exc}")
 
@@ -252,9 +252,11 @@ class BaseAgent(ABC):
             "agent.finished",
             {
                 "task_id": task.task_id,
+                "step_id": task.step_id,
                 "status": result.status.value,
                 "outputs": list(result.outputs),
                 "metrics": dict(result.metrics),
+                "notes": result.notes[:400],
             },
         )
         return result
@@ -265,8 +267,16 @@ class BaseAgent(ABC):
         return [f"missing input: {key}" for key in self.spec.required_inputs if key not in task.inputs]
 
     def emit(self, event_type: str, payload: Mapping[str, Any] | None = None) -> None:
-        """写一条以本智能体为 actor 的事件（事件类型自动加命名空间）。"""
-        if not event_type.startswith(self.spec.ledger_namespace):
+        """写一条以本智能体为 actor 的事件。
+
+        命名空间规则（step 6 起）：已经属于**共享命名空间**的事件
+        （``agent.*`` / ``tool.*`` / ``model.*`` / ``artifact.*`` / ``plan.*`` /
+        ``run.*`` / ``human.*``）原样保留 —— 前端按 ``event_type`` 精确匹配，
+        ``actor`` 字段已经能区分是谁；只有智能体**私有**事件（如 ``section.drafted``）
+        才加 ``agent.<name>`` 前缀。
+        """
+        shared = ("agent.", "tool.", "model.", "artifact.", "plan.", "run.", "human.")
+        if not event_type.startswith(shared) and not event_type.startswith(self.spec.ledger_namespace):
             event_type = f"{self.spec.ledger_namespace}.{event_type}"
         self.log.emit(event_type, payload, actor=self.spec.name)
 
@@ -279,9 +289,107 @@ class BaseAgent(ABC):
         )
         return result
 
+    # ------------------------------------------------------------------ LLM（step 7）
+    @property
+    def llm_config(self) -> Any:
+        """本次 run 携带的模型配置（``AgentContext.config["llm"]``，可为 None）。"""
+        return self.context.config.get("llm")
+
+    @property
+    def llm_enabled(self) -> bool:
+        config = self.llm_config
+        return bool(config is not None and getattr(config, "enabled", False))
+
+    def _llm_client(self) -> Any:
+        cached = self.context.config.get("_llm_client")
+        if cached is not None:
+            return cached
+        from llm.client import LLMClient
+
+        client = LLMClient(self.llm_config)
+        try:  # config 是 Mapping，可能是 dict；能塞就塞（只为复用连接与统计）
+            if isinstance(self.context.config, dict):
+                self.context.config["_llm_client"] = client
+        except TypeError:  # 只读 Mapping 时忽略
+            pass
+        return client
+
+    async def ask_llm(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        purpose: str,
+        json_mode: bool = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> Any | None:
+        """调一次大模型；**没有 key 或调用失败都返回 None**（调用方回退规则模板）。
+
+        成功会在账本里留下 ``model.called``（含 token 数与耗时，不含 key），
+        失败留 ``model.failed``；两件事都发生在真实调用之后，不可伪造。
+        """
+        if not self.llm_enabled:
+            return None
+        config = self.llm_config
+        try:
+            from llm.client import LLMError
+
+            reply = await self._llm_client().chat(
+                messages,
+                json_mode=json_mode,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                purpose=purpose,
+            )
+        except LLMError as exc:
+            self.emit(
+                "model.failed",
+                {"purpose": purpose, "model": config.model, "error": str(exc)[:300]},
+            )
+            return None
+        except Exception as exc:  # noqa: BLE001 - 兜底，绝不让模型问题击穿编排
+            self.emit(
+                "model.failed",
+                {"purpose": purpose, "model": config.model, "error": f"{type(exc).__name__}: {exc}"[:300]},
+            )
+            return None
+
+        self.emit(
+            "model.called",
+            reply.as_payload(extra={"api_base": config.api_base, "key_fingerprint": config.key_fingerprint}),
+        )
+        return reply
+
+
     def upstream(self, kind: str) -> Any | None:
         """读取上游产物（按 kind 取最新版本）。"""
         return self.context.artifacts.latest(kind)
+
+    def save_artifact(
+        self,
+        kind: str,
+        content: Any,
+        *,
+        metadata: Mapping[str, Any] | None = None,
+        ext: str | None = None,
+    ) -> dict[str, Any]:
+        """登记版本化产物：落盘 + 账本写 ``artifact.created``。
+
+        ``ext`` 用于指定文件后缀（如 ``bib``）；不传则文本存 ``.md``、结构化存 ``.json``。
+        预览上下文（无真实仓库）只写一条事件，不落盘，避免 /agents 预览产生副作用。
+        """
+        save = getattr(self.context.artifacts, "save", None)
+        if save is None:
+            self.emit("artifact.created", {"kind": kind, "version": 1, "produced_by": self.name, "preview": True})
+            return {"kind": kind, "version": 1, "path": "", "content_hash": ""}
+        stored = save(kind=kind, content=content, produced_by=self.name, metadata=dict(metadata or {}), ext=ext)
+        return {
+            "kind": stored.kind,
+            "version": stored.version,
+            "path": stored.rel_path,
+            "content_hash": stored.content_hash,
+            "size": stored.size,
+        }
 
     @classmethod
     def describe(cls) -> dict[str, Any]:

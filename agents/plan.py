@@ -127,7 +127,7 @@ class ExecutionPlan:
 
     @classmethod
     def from_template(cls, run_id: str, goal: str, topic: str = "") -> "ExecutionPlan":
-        """用作业2 图4 的标准工作流生成初版计划（占位：P2 改为 LLM 生成 + 人工审批）。"""
+        """用作业2 图4 的标准工作流生成初版计划（9 步细粒度版本，供完整流水线用）。"""
         steps: list[PlanStep] = []
         previous: str | None = None
         for step_id, title, agent in DEFAULT_SURVEY_WORKFLOW:
@@ -142,3 +142,59 @@ class ExecutionPlan:
             )
             previous = step_id
         return cls(run_id=run_id, goal=goal, steps=steps)
+
+
+#: step 6 真正派发的 5 步流水线（与前端计划卡片、``_plan_steps`` 完全一致）。
+#: 每项：``(step_id, 标题, 智能体, 目标)``。数据流靠产物（artifact）串起来：
+#: search.records → stats.tables/outline → survey.draft → validation.report。
+SURVEY_PIPELINE: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "step-1",
+        "文献检索",
+        "literature_search",
+        "查本地文献库（{papers} 篇：{sources}），按主题分类归档并输出检索覆盖度",
+    ),
+    (
+        "step-2",
+        "分类归档",
+        "data_analysis",
+        "按来源类型与主题分类学（显式压缩/隐式压缩/智能体场景特化/评估基准）统计，输出达标表",
+    ),
+    (
+        "step-3",
+        "提纲设计",
+        "method_design",
+        "生成三级提纲与每节文献预算，输出分类学（taxonomy）与论证结构",
+    ),
+    (
+        "step-4",
+        "分节写作",
+        "survey_writing",
+        "按提纲分节撰写「{topic}」正文，每段绑定 [n] 引用占位符，正文 ≥5 页",
+    ),
+    (
+        "step-5",
+        "引用校验",
+        "citation_validation",
+        "校验 [n] 是否存在、DOI 是否重复、IEEE 格式是否统一，产出可执行的修订报告",
+    ),
+)
+
+
+def build_survey_plan(run_id: str, topic: str, *, papers: int = 0, sources: str = "") -> ExecutionPlan:
+    """构造 5 步执行计划（前端 PlanResponse 与编排引擎共用的唯一真相）。"""
+    steps: list[PlanStep] = []
+    previous: str | None = None
+    for step_id, title, agent, objective in SURVEY_PIPELINE:
+        steps.append(
+            PlanStep(
+                id=step_id,
+                title=title,
+                agent=agent,
+                objective=objective.format(topic=topic, papers=papers, sources=sources or "—"),
+                depends_on=(previous,) if previous else (),
+                acceptance=("产出非空产物并登记账本", "失败可在时间线看到原因"),
+            )
+        )
+        previous = step_id
+    return ExecutionPlan(run_id=run_id, goal=f"撰写「{topic}」综述（≥5 页 / ≥200 篇参考文献）", steps=steps)

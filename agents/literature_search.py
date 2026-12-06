@@ -155,6 +155,29 @@ class RetrievalReport:
         }
 
 
+def _tally(values: Any) -> dict[str, int]:
+    """按值计数（``None`` 记作「未知」），保持插入顺序。"""
+    counts: dict[str, int] = {}
+    for value in values:
+        key = str(value or "未知")
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def _looks_relevant(record: dict[str, Any]) -> bool:
+    """标题级筛选：复用检索阶段的主题词判定，保证与 step 5 同一口径。"""
+    from tools.academic_search import RetrievedPaper, is_relevant
+
+    paper = RetrievedPaper(
+        external_id=str(record.get("id") or ""),
+        title=str(record.get("title") or ""),
+        authors=list(record.get("authors") or []),
+        year=record.get("year"),
+        abstract=str(record.get("abstract") or ""),
+    )
+    return is_relevant(paper, allow_topic_only=True)
+
+
 def _select_by_quota(papers: list[Any], *, target: int) -> tuple[list[Any], dict[str, int], dict[str, int]]:
     """按来源配额选片；某类不足时把缺口按 ``OVERFLOW_ORDER`` 摊掉。
 
@@ -466,13 +489,23 @@ class LiteratureSearchAgent(BaseAgent):
         capabilities=("query_expansion", "multi_source_search", "screening", "deduplication", "citation_snowballing"),
         consumes=("plan.execution", "user.request"),
         produces=("search.query_plan", "search.records", "search.screened", "search.coverage"),
-        tools=("academic_search", "pdf_parse", "reference_manager"),
+        tools=("academic_search", "library_query", "pdf_parse", "reference_manager"),
         required_inputs=("topic",),
         max_retries=2,
     )
 
     async def run(self, task: AgentTask) -> AgentResult:
-        """执行一轮「检索式 → 多源检索 → 去重 → 配额核算 → 入库」。"""
+        """检索并筛选文献。
+
+        两种模式：
+
+        - ``use_db=True``（step 6 编排默认）：经 MCP 工具 ``library_query`` 读**本地文献库**
+          （step 5 已入库的 200 篇真实元数据），零网络、可复现、秒级返回；
+        - ``use_db=False``：走 ``retrieve()`` 的多源在线检索（OpenAlex→S2→arXiv→Crossref）。
+        """
+        if task.inputs.get("use_db", True):
+            return await self._from_library(task)
+
         topic = str(task.inputs.get("topic") or "智能体思维链压缩综述")
         target = int(task.inputs.get("target_count") or task.inputs.get("limit") or 200)
         queries = tuple(task.inputs.get("queries") or DEFAULT_QUERIES)
@@ -495,6 +528,68 @@ class LiteratureSearchAgent(BaseAgent):
             outputs,
             notes=notes,
             metrics={"added": float(report.added), "requests": float(report.requests)},
+        )
+
+    async def _from_library(self, task: AgentTask) -> AgentResult:
+        """从本地文献库取证（经 MCP 工具 ``library_query``，并落 ``tool.called``）。"""
+        target = int(task.inputs.get("target_count") or task.inputs.get("limit") or 200)
+        result = await self.call_tool("library_query", {"limit": min(target, 1000)})
+        if not getattr(result, "ok", False):
+            return AgentResult.failed(f"library_query 失败：{getattr(result, 'error', '未知错误')}")
+
+        data = result.data or {}
+        papers: list[dict[str, Any]] = list(data.get("papers") or [])
+        if not papers:
+            return AgentResult.failed("本地文献库为空：先跑 python -m agents.literature_search --limit 200")
+
+        records = [
+            {
+                "id": paper.get("id"),
+                "ref_no": paper.get("ref_no"),
+                "title": paper.get("title"),
+                "authors": paper.get("authors") or [],
+                "year": paper.get("year"),
+                "venue": paper.get("venue"),
+                "doi": paper.get("doi") or "",
+                "source_type": paper.get("source_type"),
+                "category": paper.get("category"),
+                "citation_count": paper.get("citation_count") or 0,
+                "verified": paper.get("verified") or 0,
+                "citekey": paper.get("citekey"),
+            }
+            for paper in papers
+        ]
+        # 标题摘要级筛选：与主题词/压缩词命中即保留（规则式，标记为 screened）
+        screened = [record for record in records if _looks_relevant(record)]
+
+        coverage: dict[str, Any] = {
+            "topic": task.inputs.get("topic"),
+            "total": len(records),
+            "screened": len(screened),
+            "by_source_type": _tally(record["source_type"] for record in records),
+            "by_category": _tally(record["category"] for record in records),
+            "quota": dict(QUOTA),
+            "quota_gap": {
+                name: cap - _tally(record["source_type"] for record in records).get(name, 0)
+                for name, cap in QUOTA.items()
+                if _tally(record["source_type"] for record in records).get(name, 0) < cap
+            },
+            "with_doi": sum(1 for record in records if record["doi"]),
+            "verified": sum(1 for record in records if record["verified"]),
+        }
+
+        saved = self.save_artifact("search.records", records, metadata={"total": len(records), "screened": len(screened)})
+        self.save_artifact("search.coverage", coverage, metadata={"source": "local_library"})
+
+        return AgentResult.ok(
+            {
+                "search.records": records,
+                "search.screened": screened,
+                "search.coverage": coverage,
+                "search.query_plan": {"topic": task.inputs.get("topic"), "source": "local_library"},
+            },
+            notes=f"本地文献库 {len(records)} 篇，筛出 {len(screened)} 篇（{saved['path']}）",
+            metrics={"records": float(len(records)), "screened": float(len(screened))},
         )
 
     async def build_query(self, topic: str, *, synonyms: dict[str, list[str]] | None = None) -> str:
